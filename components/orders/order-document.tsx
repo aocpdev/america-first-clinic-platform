@@ -11,6 +11,7 @@ import { OrderTrackingForm } from "@/components/orders/order-tracking-form";
 import { ORDER_PROGRESS_STAGES, orderPipelineDescription, orderPipelineLabel } from "@/lib/sales/pipeline";
 import { carrierLabel, carrierTrackingUrl } from "@/lib/orders/tracking";
 import { currency } from "@/lib/utils";
+import { invoiceShortUrl } from "@/lib/payments/short-links";
 import { agencyFeeStatusLabel, type OrderListRecord } from "@/lib/orders/queries";
 import { normalizeDiscountFundingStrategy, type DiscountFundingStrategy } from "@/lib/discounts/calculations";
 
@@ -146,7 +147,8 @@ export function OrderDocument({
   const metadata = referralMetadata(order);
   const commissionMode = typeof metadata?.commissionMode === "string" ? metadata.commissionMode : null;
   const isAdminDirectSale = commissionMode === "ADMIN_DIRECT" || (!order.partnerProfileId && !order.groupLeaderProfileId && !order.consultantProfileId);
-  const paymentUrl = typeof paymentMetadata?.paymentUrl === "string" ? paymentMetadata.paymentUrl : null;
+  // Build this from the order so older invoices do not retain the marketing domain.
+  const paymentUrl = typeof paymentMetadata?.paymentUrl === "string" ? invoiceShortUrl(order.id) : null;
   const providerSessionId = typeof paymentMetadata?.providerSessionId === "string" ? paymentMetadata.providerSessionId : null;
   const isCaptured = order.paymentStatus === "CAPTURED";
   const currentStage = order.orderPipelineStage || "AWAITING_PAYMENT";
