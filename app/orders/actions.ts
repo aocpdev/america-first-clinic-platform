@@ -10,12 +10,8 @@ import type { PaymentProviderCode } from "@/lib/payments/types";
 import { phoneForWebhook } from "@/lib/phone";
 import { carrierTrackingUrl, normalizeCarrier } from "@/lib/orders/tracking";
 import { isOrderPipelineStage, orderPipelineLabel } from "@/lib/sales/pipeline";
-import { publicSiteBaseUrl } from "@/lib/urls";
+import { orderReceiptUrl } from "@/lib/payments/short-links";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
-
-function receiptBaseUrl() {
-  return publicSiteBaseUrl();
-}
 
 function personName(person: { firstName: string | null; lastName: string | null; email?: string }) {
   return [person.firstName, person.lastName].filter(Boolean).join(" ").trim() || person.email || "Customer";
@@ -565,7 +561,7 @@ export async function resendReceiptWebhook(formData: FormData) {
     redirect(`${returnPath}?receipt=not_available`);
   }
 
-  const receiptUrl = `${receiptBaseUrl()}/checkout/success?orderId=${order.id}`;
+  const receiptUrl = orderReceiptUrl(order.id);
 
   await dispatchWebhookEvent({
     companyId: order.companyId,

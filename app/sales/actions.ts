@@ -9,12 +9,11 @@ import { createMarginCommissionLedger } from "@/lib/commissions/margin-split";
 import { prisma } from "@/lib/db/prisma";
 import { calculateDiscountApplication, isDiscountActive, normalizeDiscountCode, normalizeDiscountFundingStrategy } from "@/lib/discounts/calculations";
 import { getPaymentProvider } from "@/lib/payments/registry";
-import { appBaseUrl, fallbackOrderPaymentUrl, invoiceShortUrl, paymentShortUrl } from "@/lib/payments/short-links";
+import { appBaseUrl, fallbackOrderPaymentUrl, invoiceShortUrl, orderReceiptUrl, paymentShortUrl } from "@/lib/payments/short-links";
 import type { PaymentProviderCode } from "@/lib/payments/types";
 import { normalizePhoneToE164, phoneForWebhook } from "@/lib/phone";
 import { isUsStateCode } from "@/lib/locations/us-states";
 import { isCustomerPipelineStage } from "@/lib/sales/pipeline";
-import { publicSiteBaseUrl } from "@/lib/urls";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
 
 const newCustomerSchema = z.object({
@@ -662,9 +661,8 @@ async function createWorkspaceOrder(
 
   const fallbackInvoiceUrl = orderPaymentUrl(order.id, providerCode);
   const portalUrl = appBaseUrl();
-  const publicUrl = publicSiteBaseUrl();
   const internalOrderUrl = `${portalUrl}${orderDetailPath(workspace, order.id)}`;
-  const customerSuccessUrl = `${publicUrl}/checkout/success?orderId=${order.id}`;
+  const customerSuccessUrl = orderReceiptUrl(order.id);
   const shortInvoiceUrl = invoiceShortUrl(order.id);
   const shortPaymentUrl = paymentShortUrl(order.id);
   const checkoutSuccessUrl =

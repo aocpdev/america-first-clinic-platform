@@ -1,5 +1,5 @@
 import type { PaymentProviderCode } from "@/lib/payments/types";
-import { portalBaseUrl, publicSiteBaseUrl } from "@/lib/urls";
+import { portalBaseUrl } from "@/lib/urls";
 
 export function appBaseUrl() {
   return portalBaseUrl();
@@ -10,13 +10,17 @@ export function paymentShortCode(orderId: string) {
 }
 
 export function paymentShortUrl(orderId: string) {
-  return `${publicSiteBaseUrl()}/pay/${paymentShortCode(orderId)}`;
+  return `${portalBaseUrl()}/pay/${paymentShortCode(orderId)}`;
 }
 
 export function invoiceShortUrl(orderId: string) {
-  return `${publicSiteBaseUrl()}/i/${paymentShortCode(orderId)}`;
+  return `${portalBaseUrl()}/i/${paymentShortCode(orderId)}`;
+}
+
+export function orderReceiptUrl(orderId: string) {
+  return `${portalBaseUrl()}/checkout/success?orderId=${encodeURIComponent(orderId)}`;
 }
 
 export function fallbackOrderPaymentUrl(orderId: string, providerCode: PaymentProviderCode) {
-  return `${publicSiteBaseUrl()}/checkout?orderId=${orderId}&provider=${providerCode}`;
+  return `${portalBaseUrl()}/checkout?orderId=${orderId}&provider=${providerCode}`;
 }

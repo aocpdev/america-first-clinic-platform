@@ -6,7 +6,7 @@ import { StripeProvider } from "@/lib/payments/providers/stripe-provider";
 import { processAgencyFeeReversal, processAgencyFeeTransfer } from "@/lib/payments/agency-fee";
 import { stripeRuntimeConfigForEvent } from "@/lib/payments/stripe-config";
 import { phoneForWebhook } from "@/lib/phone";
-import { publicSiteBaseUrl } from "@/lib/urls";
+import { orderReceiptUrl } from "@/lib/payments/short-links";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
 import { isRxStripeEvent, processRxStripeWebhook } from "@/lib/payments/rx-stripe-webhook";
 import { rxWebhookCanProcess } from "@/lib/payments/rx-checkout-release";
@@ -178,7 +178,7 @@ async function markOrderCaptured({
     customerName: [order.customer.firstName, order.customer.lastName].filter(Boolean).join(" ").trim() || order.customer.email,
     amountCents: order.totalCents,
     currency: "USD",
-    receiptUrl: `${publicSiteBaseUrl()}/checkout/success?orderId=${order.id}`
+    receiptUrl: orderReceiptUrl(order.id)
   };
 
   await dispatchWebhookEvent({
