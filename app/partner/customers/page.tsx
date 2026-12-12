@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { CustomerList } from "@/components/customers/customer-list";
 import type { RecordFiltersState } from "@/components/filters/record-filters";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
@@ -10,38 +11,16 @@ export default async function PartnerCustomersPage({ searchParams }: { searchPar
   const filters = await searchParams;
   const user = await requirePartner();
   const isGroupLeader = user.role === "GROUP_LEADER";
-  const [partnerProfile, groupLeaderProfile] = await Promise.all([
-    prisma.partnerProfile.findUnique({ where: { userId: user.id } }),
-    prisma.groupLeaderProfile.findUnique({ where: { userId: user.id } })
-  ]);
-
   const customers = await prisma.customer.findMany({
-    where: partnerProfile
-      ? {
-          companyId: user.companyId!,
-          OR: [
-            { partnerProfileId: partnerProfile.id },
-            { consultantProfile: { partnerProfileId: partnerProfile.id } },
-            { groupLeaderProfile: { partnerProfileId: partnerProfile.id } }
-          ]
-        }
-      : groupLeaderProfile
-        ? {
-            companyId: user.companyId!,
-            OR: [
-              { groupLeaderProfileId: groupLeaderProfile.id },
-              { consultantProfile: { groupLeaderProfileId: groupLeaderProfile.id } }
-            ]
-          }
-        : { id: "__no_access__" },
-    include: customerListInclude,
+    where: assignedScope(user),
+    include: { ...customerListInclude, orders: { ...customerListInclude.orders, where: assignedScope(user) } },
     orderBy: { updatedAt: "desc" },
     take: 250
   });
 
   return (
     <SidebarShell nav={isGroupLeader ? groupLeaderNav : partnerNav} eyebrow={isGroupLeader ? "Group leader" : "Partner"} title="Customers">
-      <CustomerList customers={mapCustomerRows(customers)} mode="partner" filters={filters} />
+      <CustomerList customers={mapCustomerRows(customers, true)} mode="partner" filters={filters} />
     </SidebarShell>
   );
 }

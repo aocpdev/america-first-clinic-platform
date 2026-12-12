@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { notFound } from "next/navigation";
 import { CustomerRecord } from "@/components/customers/customer-record";
 import { BackNavigator } from "@/components/layout/back-navigator";
@@ -15,33 +16,9 @@ export default async function PartnerCustomerRecordPage({
   const { customerId } = await params;
   const user = await requirePartner();
   const isGroupLeader = user.role === "GROUP_LEADER";
-  const [partnerProfile, groupLeaderProfile] = await Promise.all([
-    prisma.partnerProfile.findUnique({ where: { userId: user.id } }),
-    prisma.groupLeaderProfile.findUnique({ where: { userId: user.id } })
-  ]);
-
   const customer = await prisma.customer.findFirst({
-    where: {
-      id: customerId,
-      companyId: user.companyId!,
-      ...(partnerProfile
-        ? {
-            OR: [
-              { partnerProfileId: partnerProfile.id },
-              { consultantProfile: { partnerProfileId: partnerProfile.id } },
-              { groupLeaderProfile: { partnerProfileId: partnerProfile.id } }
-            ]
-          }
-        : groupLeaderProfile
-          ? {
-              OR: [
-                { groupLeaderProfileId: groupLeaderProfile.id },
-                { consultantProfile: { groupLeaderProfileId: groupLeaderProfile.id } }
-              ]
-            }
-          : { id: "__no_access__" })
-    },
-    include: customerRecordInclude
+    where: { id: customerId, ...assignedScope(user) },
+    include: { ...customerRecordInclude, orders: { ...customerRecordInclude.orders, where: assignedScope(user) } }
   });
 
   if (!customer) notFound();
@@ -50,7 +27,7 @@ export default async function PartnerCustomerRecordPage({
     <SidebarShell nav={isGroupLeader ? groupLeaderNav : partnerNav} eyebrow={isGroupLeader ? "Group leader" : "Partner"} title="Customer record">
       <div className="space-y-6">
         <BackNavigator />
-        <CustomerRecord customer={mapCustomerRecord(customer)} mode="partner" />
+        <CustomerRecord customer={mapCustomerRecord(customer, true)} mode="partner" />
       </div>
     </SidebarShell>
   );

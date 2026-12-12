@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { notFound } from "next/navigation";
 import { BackNavigator } from "@/components/layout/back-navigator";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
@@ -17,22 +18,8 @@ export default async function ManagerOrderDetailPage({
   const { orderId } = await params;
   const query = await searchParams;
   const user = await requireManager();
-  const managerProfile = await prisma.managerProfile.findUnique({ where: { userId: user.id } });
   const order = await prisma.order.findFirst({
-    where: {
-      id: orderId,
-      companyId: user.companyId ?? undefined,
-      ...(managerProfile
-        ? {
-            OR: [
-              { managerProfileId: managerProfile.id },
-              { groupLeaderProfile: { managerProfileId: managerProfile.id } },
-              { consultantProfile: { managerProfileId: managerProfile.id } },
-              { consultantProfile: { groupLeaderProfile: { managerProfileId: managerProfile.id } } }
-            ]
-          }
-        : { id: "__no_access__" })
-    },
+    where: { id: orderId, ...assignedScope(user) },
     include: orderListInclude
   });
 

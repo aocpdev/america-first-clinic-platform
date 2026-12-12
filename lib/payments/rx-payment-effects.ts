@@ -38,7 +38,7 @@ export async function dispatchRxPaymentCaptured(db: PrismaClient, input: { order
     const payload = { provider: "stripe", providerTransactionId: capture.providerTransactionId, orderId: order.id,
       customerId: order.customerId, customerEmail: order.customer.email, customerPhone: phoneForWebhook(order.customer.phone),
       customerName, amountCents: order.totalCents, currency: "USD", receiptUrl: `https://rx.govirtualhealth.com/account/orders/${order.id}` };
-    const partnerProfileId = order.partnerProfileId ?? order.consultantProfile?.partnerProfileId;
+    const partnerProfileId = order.partnerProfileId;
     const endpoints = await tx.webhookEndpoint.findMany({ where: { companyId: order.companyId, isActive: true,
       events: { hasSome: ["payment.succeeded", "receipt.ready"] }, OR: [{ partnerProfileId: null }, ...(partnerProfileId ? [{ partnerProfileId }] : [])] } });
     const ids: string[] = [];

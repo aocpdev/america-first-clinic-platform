@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { SalesBuilderClient } from "@/app/consultant/sales/sales-builder-client";
 import { createPartnerOrder } from "@/app/sales/actions";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
@@ -41,15 +42,7 @@ export default async function PartnerSalesPage({
   const [customers, products, orders, discounts] = effectivePartnerProfileId
     ? await Promise.all([
         prisma.customer.findMany({
-          where: {
-            companyId: user.companyId!,
-            OR: [
-              partnerProfile ? { partnerProfileId: partnerProfile.id } : { groupLeaderProfileId: groupLeaderProfile!.id },
-              partnerProfile
-                ? { consultantProfile: { partnerProfileId: partnerProfile.id } }
-                : { consultantProfile: { groupLeaderProfileId: groupLeaderProfile!.id } }
-            ]
-          },
+          where: assignedScope(user),
           include: {
             addresses: {
               orderBy: [{ isDefault: "desc" }, { lastUsedAt: "desc" }, { createdAt: "desc" }]
@@ -73,14 +66,7 @@ export default async function PartnerSalesPage({
           orderBy: [{ category: { name: "asc" } }, { title: "asc" }]
         }),
         prisma.order.findMany({
-          where: {
-            OR: [
-              partnerProfile ? { partnerProfileId: partnerProfile.id } : { groupLeaderProfileId: groupLeaderProfile!.id },
-              partnerProfile
-                ? { consultantProfile: { partnerProfileId: partnerProfile.id } }
-                : { consultantProfile: { groupLeaderProfileId: groupLeaderProfile!.id } }
-            ]
-          },
+          where: assignedScope(user),
           include: {
             customer: true,
             consultantProfile: {

@@ -46,34 +46,15 @@ function paidOrderWhere(companyId: string, dateRange?: DashboardDateRange) {
 }
 
 function partnerOrderScope(partnerProfileId: string): Prisma.OrderWhereInput {
-  return {
-    OR: [
-      { partnerProfileId },
-      { managerProfile: { partnerProfileId } },
-      { groupLeaderProfile: { partnerProfileId } },
-      { consultantProfile: { partnerProfileId } }
-    ]
-  };
+  return { partnerProfileId };
 }
 
 function managerOrderScope(managerProfileId: string): Prisma.OrderWhereInput {
-  return {
-    OR: [
-      { managerProfileId },
-      { groupLeaderProfile: { managerProfileId } },
-      { consultantProfile: { managerProfileId } },
-      { consultantProfile: { groupLeaderProfile: { managerProfileId } } }
-    ]
-  };
+  return { managerProfileId };
 }
 
 function groupLeaderOrderScope(groupLeaderProfileId: string): Prisma.OrderWhereInput {
-  return {
-    OR: [
-      { groupLeaderProfileId },
-      { consultantProfile: { groupLeaderProfileId } }
-    ]
-  };
+  return { groupLeaderProfileId };
 }
 
 function scopedOrderWhere(input: {
@@ -118,7 +99,7 @@ async function revenueSeries(input: {
   const orders = await prisma.order.findMany({
     where: {
       ...scopedOrderWhere(input),
-      createdAt: { gte: oldest },
+      createdAt: { gte: oldest, lte: input.dateRange?.to },
     },
     select: {
       createdAt: true,
@@ -126,6 +107,7 @@ async function revenueSeries(input: {
       grossMarginCents: true,
       commissionSplits: {
         where: {
+          status: { not: "REJECTED" },
           ...(input.earningsRole ? { participantRole: input.earningsRole } : {}),
           ...(input.partnerProfileId ? { partnerProfileId: input.partnerProfileId } : {}),
           ...(input.managerProfileId ? { managerProfileId: input.managerProfileId } : {}),
@@ -166,11 +148,12 @@ async function splitSum(input: {
     where: {
       companyId: input.companyId,
       participantRole: input.participantRole,
+      status: { not: "REJECTED" },
       ...(input.partnerProfileId ? { partnerProfileId: input.partnerProfileId } : {}),
       ...(input.managerProfileId ? { managerProfileId: input.managerProfileId } : {}),
       ...(input.groupLeaderProfileId ? { groupLeaderProfileId: input.groupLeaderProfileId } : {}),
       ...(input.consultantProfileId ? { consultantProfileId: input.consultantProfileId } : {}),
-      order: input.orderWhere ?? { paymentStatus: CAPTURED, ...(createdAtFilter(input.dateRange) ? { createdAt: createdAtFilter(input.dateRange) } : {}) }
+      order: input.orderWhere ?? scopedOrderWhere(input)
     },
     _sum: { amountCents: true }
   });
@@ -197,7 +180,7 @@ async function pendingSplitSum(input: {
       ...(input.managerProfileId ? { managerProfileId: input.managerProfileId } : {}),
       ...(input.groupLeaderProfileId ? { groupLeaderProfileId: input.groupLeaderProfileId } : {}),
       ...(input.consultantProfileId ? { consultantProfileId: input.consultantProfileId } : {}),
-      order: input.orderWhere ?? { paymentStatus: CAPTURED, ...(createdAtFilter(input.dateRange) ? { createdAt: createdAtFilter(input.dateRange) } : {}) }
+      order: input.orderWhere ?? scopedOrderWhere(input)
     },
     _sum: { amountCents: true }
   });
@@ -276,7 +259,7 @@ export async function getPartnerDashboardMetrics(companyId: string, partnerProfi
         status: "PENDING",
         participantRole: { in: ["MANAGER", "GROUP_LEADER", "CONSULTANT"] },
         partnerProfileId,
-        order: { paymentStatus: CAPTURED, ...(createdAtFilter(dateRange) ? { createdAt: createdAtFilter(dateRange) } : {}) }
+        order: { partnerProfileId, paymentStatus: CAPTURED, ...(createdAtFilter(dateRange) ? { createdAt: createdAtFilter(dateRange) } : {}) }
       },
       _sum: { amountCents: true }
     }),
@@ -348,12 +331,7 @@ export async function getManagerDashboardMetrics(companyId: string, managerProfi
       where: {
         companyId,
         ...(createdAtFilter(dateRange) ? { createdAt: createdAtFilter(dateRange) } : {}),
-        OR: [
-          { managerProfileId },
-          { groupLeaderProfile: { managerProfileId } },
-          { consultantProfile: { managerProfileId } },
-          { consultantProfile: { groupLeaderProfile: { managerProfileId } } }
-        ]
+        managerProfileId
       }
     }),
     revenueSeries({ companyId, earningsRole: "MANAGER", managerProfileId, dateRange })

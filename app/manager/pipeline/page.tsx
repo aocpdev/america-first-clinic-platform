@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { CustomerPipelineBoard } from "@/components/pipeline/customer-pipeline-board";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { Card } from "@/components/ui/card";
@@ -63,15 +64,7 @@ export default async function ManagerPipelinePage() {
   }
 
   const orders = await prisma.order.findMany({
-    where: {
-      companyId: user.companyId,
-      OR: [
-        { managerProfileId: managerProfile.id },
-        { groupLeaderProfile: { managerProfileId: managerProfile.id } },
-        { consultantProfile: { managerProfileId: managerProfile.id } },
-        { consultantProfile: { groupLeaderProfile: { managerProfileId: managerProfile.id } } }
-      ]
-    },
+    where: assignedScope(user),
     include: orderListInclude,
     orderBy: [{ orderPipelineUpdatedAt: "desc" }, { createdAt: "desc" }]
   });

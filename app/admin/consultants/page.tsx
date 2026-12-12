@@ -100,14 +100,7 @@ export default async function AdminConsultantsPage({
     : null;
   const selectedOrders = selectedPartner
     ? await prisma.order.findMany({
-        where: {
-          OR: [
-            { partnerProfileId: selectedPartner.id },
-            { managerProfile: { partnerProfileId: selectedPartner.id } },
-            { groupLeaderProfile: { partnerProfileId: selectedPartner.id } },
-            { consultantProfile: { partnerProfileId: selectedPartner.id } }
-          ]
-        },
+        where: { partnerProfileId: selectedPartner.id },
         select: {
           totalCents: true,
           partnerProfileId: true,

@@ -32,10 +32,16 @@ function splitParticipantEmail(split: Awaited<ReturnType<typeof partnerPayoutSpl
   return split.consultantProfile?.user.email || null;
 }
 
+const payableOrder = {
+  paymentStatus: "CAPTURED",
+  paymentTransactions: { none: { status: "REFUNDED" } }
+} as const;
+
 async function partnerPayoutSplits(orderId: string, partnerProfileId: string) {
   return prisma.commissionSplit.findMany({
     where: {
       orderId,
+      order: { ...payableOrder, partnerProfileId },
       OR: [
         { participantRole: "PARTNER", payoutResponsibility: "COMPANY", partnerProfileId },
         { payoutResponsibility: "PARTNER", partnerProfileId }
@@ -62,7 +68,7 @@ export async function markCommissionSplitPaid(formData: FormData) {
   }
 
   const split = await prisma.commissionSplit.findUnique({
-    where: { id: splitId },
+    where: { id: splitId, order: payableOrder, amountCents: { gt: 0 } },
     select: {
       id: true,
       companyId: true,
@@ -89,7 +95,7 @@ export async function markCommissionSplitPaid(formData: FormData) {
     split.participantRole === "PARTNER";
 
   const canPartnerPayNetwork =
-    user.role === "PARTNER" &&
+    user.role === "PARTNER" && split.companyId === user.companyId &&
     user.partnerProfile?.id === split.partnerProfileId &&
     split.payoutResponsibility === "PARTNER";
 
@@ -98,7 +104,7 @@ export async function markCommissionSplitPaid(formData: FormData) {
   }
 
   await prisma.commissionSplit.update({
-    where: { id: split.id },
+    where: { id: split.id, status: "APPROVED", order: payableOrder },
     data: {
       status: "PAID",
       paidAt: new Date()
@@ -124,7 +130,7 @@ export async function sendPartnerPayout(formData: FormData) {
   }
 
   const split = await prisma.commissionSplit.findUnique({
-    where: { id: splitId },
+    where: { id: splitId, order: payableOrder, amountCents: { gt: 0 } },
     include: {
       partnerProfile: { include: { user: true, bankAccount: true } }
     }
@@ -258,7 +264,7 @@ export async function sendPayout(formData: FormData) {
   }
 
   const split = await prisma.commissionSplit.findUnique({
-    where: { id: splitId },
+    where: { id: splitId, order: payableOrder, amountCents: { gt: 0 } },
     include: {
       partnerProfile: { include: { user: true } },
       managerProfile: { include: { user: true } },
@@ -365,7 +371,7 @@ export async function sendRecipientPayout(formData: FormData) {
   if (!requestedRecipientUserId) throw new Error("The payout recipient is missing.");
 
   const splits = await prisma.commissionSplit.findMany({
-    where: { id: { in: splitIds } },
+    where: { id: { in: splitIds }, order: payableOrder },
     include: {
       partnerProfile: { include: { user: true } },
       managerProfile: { include: { user: true } },
@@ -401,12 +407,13 @@ export async function sendRecipientPayout(formData: FormData) {
       companyId: user.companyId,
       status: "APPROVED",
       amountCents: { gt: 0 },
+      order: payableOrder,
       payoutTransfer: { is: null },
       OR: [
-        { partnerProfile: { userId: recipientUserId } },
-        { managerProfile: { userId: recipientUserId } },
-        { groupLeaderProfile: { userId: recipientUserId } },
-        { consultantProfile: { userId: recipientUserId } }
+        { participantRole: "PARTNER", partnerProfile: { userId: recipientUserId } },
+        { participantRole: "MANAGER", managerProfile: { userId: recipientUserId } },
+        { participantRole: "GROUP_LEADER", groupLeaderProfile: { userId: recipientUserId } },
+        { participantRole: "CONSULTANT", consultantProfile: { userId: recipientUserId } }
       ]
     },
     select: { id: true },

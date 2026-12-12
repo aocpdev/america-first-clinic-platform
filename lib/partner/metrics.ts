@@ -19,10 +19,7 @@ export async function getPartnerMetrics(partnerProfileId: string) {
     }),
     prisma.order.aggregate({
       where: {
-        OR: [
-          { partnerProfileId },
-          { consultantProfile: { partnerProfileId } }
-        ]
+        partnerProfileId
       },
       _count: { id: true },
       _sum: { totalCents: true }

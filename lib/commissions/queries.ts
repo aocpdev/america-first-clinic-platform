@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import type { CommissionParticipantRole, CommissionStatus, Prisma } from "@prisma/client";
 
 import type { Role } from "@/lib/auth/roles";
@@ -251,18 +252,29 @@ async function attachPartnerBankSummaries(entries: CommissionLedgerEntry[]) {
   }
 }
 
-export async function getAdminCommissionLedger(companyId?: string | null, dateRange?: DashboardDateRange) {
-  const splits = await prisma.commissionSplit.findMany({
-    where: {
-      ...(companyId ? { companyId } : {}),
-      order: capturedOrderFilter(dateRange)
-    },
-    include: commissionSplitInclude,
-    orderBy: { createdAt: "desc" },
-    take: 500
-  });
+// Batch the heavy joins but keep all beneficiaries for each order, including
+// orders whose splits straddle two batches. Only retain the mapped entries.
+async function ledgerEntries(where: Prisma.CommissionSplitWhereInput) {
+  const entries: CommissionLedgerEntry[] = [];
+  let cursor: string | undefined;
+  const size = 250;
+  for (;;) {
+    const rows: CommissionSplitWithRelations[] = await prisma.commissionSplit.findMany({
+      where, include: commissionSplitInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: size, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+    });
+    entries.push(...rows.map(mapCommissionSplit));
+    if (rows.length < size) return entries;
+    cursor = rows[rows.length - 1].id;
+  }
+}
 
-  return attachPartnerBankSummaries(splits.map(mapCommissionSplit));
+export async function getAdminCommissionLedger(companyId?: string | null, dateRange?: DashboardDateRange) {
+  if (!companyId) return [];
+  return attachPartnerBankSummaries(await ledgerEntries({
+    companyId,
+    order: { ...capturedOrderFilter(dateRange), companyId }
+  }));
 }
 
 export async function getPartnerCommissionLedger(user: {
@@ -273,62 +285,10 @@ export async function getPartnerCommissionLedger(user: {
   managerProfile?: { id: string; partnerProfileId: string } | null;
   groupLeaderProfile?: { id: string; partnerProfileId: string; managerProfileId?: string | null } | null;
 }, dateRange?: DashboardDateRange) {
-  const companyFilter = user.companyId ? { companyId: user.companyId } : {};
-  let where: Prisma.CommissionSplitWhereInput | null = null;
-
-  if (user.role === "PARTNER" && user.partnerProfile) {
-    where = {
-      ...companyFilter,
-      order: {
-        ...capturedOrderFilter(dateRange),
-        OR: [
-          { partnerProfileId: user.partnerProfile.id },
-          { managerProfile: { partnerProfileId: user.partnerProfile.id } },
-          { groupLeaderProfile: { partnerProfileId: user.partnerProfile.id } },
-          { consultantProfile: { partnerProfileId: user.partnerProfile.id } }
-        ]
-      }
-    };
-  }
-
-  if (user.role === "MANAGER" && user.managerProfile) {
-    where = {
-      ...companyFilter,
-      order: {
-        ...capturedOrderFilter(dateRange),
-        OR: [
-          { managerProfileId: user.managerProfile.id },
-          { groupLeaderProfile: { managerProfileId: user.managerProfile.id } },
-          { consultantProfile: { managerProfileId: user.managerProfile.id } },
-          { consultantProfile: { groupLeaderProfile: { managerProfileId: user.managerProfile.id } } }
-        ]
-      }
-    };
-  }
-
-  if (user.role === "GROUP_LEADER" && user.groupLeaderProfile) {
-    where = {
-      ...companyFilter,
-      order: {
-        ...capturedOrderFilter(dateRange),
-        OR: [
-          { groupLeaderProfileId: user.groupLeaderProfile.id },
-          { consultantProfile: { groupLeaderProfileId: user.groupLeaderProfile.id } }
-        ]
-      }
-    };
-  }
-
-  if (!where) return [];
-
-  const splits = await prisma.commissionSplit.findMany({
-    where,
-    include: commissionSplitInclude,
-    orderBy: { createdAt: "desc" },
-    take: 500
-  });
-
-  return attachPartnerBankSummaries(splits.map(mapCommissionSplit));
+  if (!user.companyId || !["PARTNER", "MANAGER", "GROUP_LEADER"].includes(user.role)) return [];
+  return attachPartnerBankSummaries(await ledgerEntries({
+    companyId: user.companyId, order: { ...capturedOrderFilter(dateRange), ...assignedScope(user) }
+  }));
 }
 
 export async function getConsultantCommissionLedger(user: {
@@ -336,19 +296,9 @@ export async function getConsultantCommissionLedger(user: {
   companyId: string | null;
   consultantProfile?: { id: string } | null;
 }, dateRange?: DashboardDateRange) {
-  if (!user.consultantProfile) return [];
-
-  const splits = await prisma.commissionSplit.findMany({
-    where: {
-      ...(user.companyId ? { companyId: user.companyId } : {}),
-      consultantProfileId: user.consultantProfile.id,
-      participantRole: "CONSULTANT",
-      order: capturedOrderFilter(dateRange)
-    },
-    include: commissionSplitInclude,
-    orderBy: { createdAt: "desc" },
-    take: 500
+  if (!user.companyId || !user.consultantProfile) return [];
+  return ledgerEntries({
+    companyId: user.companyId, consultantProfileId: user.consultantProfile.id, participantRole: "CONSULTANT",
+    order: { ...capturedOrderFilter(dateRange), ...assignedScope({ ...user, role: "CONSULTANT" }) }
   });
-
-  return splits.map(mapCommissionSplit);
 }

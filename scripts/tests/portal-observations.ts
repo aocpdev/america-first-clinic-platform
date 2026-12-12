@@ -1,11 +1,18 @@
 // Acceptance checks run on disposable data. A failed control must block a release.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import Stripe from "stripe";
 import { prisma } from "../../lib/db/prisma";
 import { createMarginCommissionLedger } from "../../lib/commissions/margin-split";
-import { getPartnerCommissionLedger } from "../../lib/commissions/queries";
-import { getReportData } from "../../lib/reports/queries";
+import { getAdminCommissionLedger, getPartnerCommissionLedger } from "../../lib/commissions/queries";
+import { POST as consultation } from "../../app/api/webhooks/qualiphy/route";
+import { historyWithinScope } from "../../lib/auth/assignment-history";
+import { sendQualiphyExamInvite } from "../../lib/qualiphy/invites";
+import { assignedScope } from "../../lib/orders/access";
+import { getPartnerDashboardMetrics } from "../../lib/dashboard/metrics";
+import { recordPortalPayment, recordPortalRefund } from "../../lib/payments/portal-stripe";
+import { reconcilePortalFee } from "../../lib/payments/agency-fee";
+import { getReportCsv, getReportData } from "../../lib/reports/queries";
 import { POST } from "../../app/api/webhooks/stripe/route";
 
 async function observe() {
@@ -39,12 +46,14 @@ async function observe() {
   assert.ok(splits.every(s => s.status === "PENDING"));
   const report = (partnerProfileId: string) => getReportData({ companyId, role: "partner", partnerProfileId });
   assert.equal((await report(a.id)).paidOrderCount, 0);
-  const secret = randomUUID();
+  await prisma.paymentTransaction.create({ data: { orderId: order.id, companyId, providerCode: "stripe",
+    providerTransactionId: "cs_fixture", eventType: "checkout.session.created", amountCents: 10000, rawEvent: { livemode: false } } });
+  const secret = "whsec_" + randomUUID();
   process.env.STRIPE_TEST_SECRET_KEY = "sk_test_" + randomUUID();
   process.env.STRIPE_TEST_WEBHOOK_SECRET = secret;
   const stripe = new Stripe(process.env.STRIPE_TEST_SECRET_KEY);
   const payload = JSON.stringify({ id: "evt_fixture", type: "checkout.session.completed", livemode: false,
-    data: { object: { object: "checkout.session", id: "cs_fixture", metadata: { orderId: order.id, companyId },
+    data: { object: { object: "checkout.session", id: "cs_fixture", mode: "payment", metadata: { orderId: order.id, companyId, customerId: customer.id, stripeMode: "test" },
       payment_status: "paid", amount_total: 10000, currency: "usd", payment_intent: "pi_fixture", livemode: false } } });
   const deliver = (signingSecret: string) => POST(new Request("http://localhost/api/webhooks/stripe", { method: "POST",
     body: payload, headers: { "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: signingSecret }) } }));
@@ -77,6 +86,170 @@ async function observe() {
   const totals = await report(a.id);
   check("paid orders across pages", totals.paidOrderCount, 502);
   check("revenue across pages in cents", totals.totalRevenueCents, 60100);
+  check("dashboard stays bounded", totals.recentOrders.length, 12);
+  const csv = await getReportCsv({ companyId, role: "partner", partnerProfileId: a.id }, "sales");
+  check("CSV includes every sale", csv.split("\n").length, 503);
+  check("unconfigured partner has no report access", (await getReportData({ companyId, role: "partner" })).paidOrderCount, 0);
+  check("B dashboard after move", (await getPartnerDashboardMetrics(companyId, b.id)).paidOrderCount, 0);
+  const where = assignedScope({ role: "PARTNER", companyId, partnerProfile: b });
+  check("B cannot open A order by ID", await prisma.order.count({ where: { id: order.id, ...where } }), 0);
+  check("missing profile cannot open A order", await prisma.order.count({ where: { id: order.id,
+    ...assignedScope({ role: "MANAGER", companyId }) } }), 0);
+  check("no cross-company order access", await prisma.order.count({ where: assignedScope({
+    role: "PARTNER", companyId: randomUUID(), partnerProfile: a }) }), 0);
+  const many = await prisma.order.findMany({ where: { companyId, paymentProviderCode: "LOCAL_FIXTURE" }, select: { id: true } });
+  await prisma.commissionSplit.createMany({ data: many.map(row => ({ orderId: row.id, companyId, partnerProfileId: a.id,
+    grossMarginCents: 50, commissionPoolCents: 10, amountCents: 10, participantRole: "PARTNER" as const })) });
+  const all = await getPartnerCommissionLedger({ companyId, id: a.userId, role: "PARTNER", partnerProfile: a });
+  check("all splits including page boundaries", new Set(all.map(row => row.id)).size, 503);
+  check("A earnings across pages", (await report(a.id)).totalEarningsCents, 5610);
+  check("B still sees no historical sales", (await report(b.id)).paidOrderCount, 0);
+
+  check("admin ledger requires company", (await getAdminCommissionLedger(null)).length, 0);
+  const rejected = { orderId: many[0].id, companyId };
+  await prisma.commissionSplit.updateMany({ where: rejected, data: { status: "REJECTED" } });
+  check("report excludes rejected earnings", (await report(a.id)).totalEarningsCents, 5600);
+  check("dashboard excludes rejected earnings", (await getPartnerDashboardMetrics(companyId, a.id)).profitCents, 5600);
+
+  const charge = { object: "charge", id: "ch_fixture", amount: 10000, currency: "usd", paid: true, captured: true,
+    livemode: false, payment_intent: "pi_fixture", metadata: { companyId, orderId: order.id } };
+  const send = (type: string, object: object, id = "evt_" + randomUUID()) => {
+    const body = JSON.stringify({ id, type, livemode: false, data: { object } });
+    return POST(new Request("http://localhost/api/webhooks/stripe", { method: "POST", body,
+      headers: { "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload: body, secret }) } }));
+  };
+  const intent = { object: "payment_intent", id: "pi_fixture", status: "succeeded", amount: 10000,
+    currency: "usd", amount_received: 10000, metadata: JSON.parse(payload).data.object.metadata, livemode: false };
+  assert.equal((await send("payment_intent.succeeded", intent)).status, 200);
+  assert.equal((await send("payment_intent.payment_failed", { ...intent, status: "requires_payment_method" })).status, 200);
+  check("late failure cannot undo capture", (await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).paymentStatus, "CAPTURED");
+  await prisma.commissionSplit.updateMany({ where: { orderId: order.id }, data: { status: "APPROVED" } });
+  await prisma.commissionSplit.updateMany({ where: { orderId: order.id, participantRole: "CONSULTANT" }, data: { status: "PAID", paidAt: new Date() } });
+  const refund = (amount_refunded: number) => send("charge.refunded", { ...charge, amount_refunded });
+  for (const response of await Promise.all([refund(2000), refund(2000), refund(2000)])) assert.equal(response.status, 200);
+  const refunded = () => prisma.paymentTransaction.findMany({ where: { orderId: order.id, status: "REFUNDED" } });
+  check("one refund after three concurrent callbacks", (await refunded()).length, 1);
+  const read = () => prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+  check("partial refund preserves payment", (await read()).paymentStatus, "CAPTURED");
+  check("partial refund preserves shipping", (await read()).orderPipelineStage, "SHIPPED");
+  check("partial refund holds unpaid splits", await prisma.commissionSplit.count({ where: { orderId: order.id, status: "PENDING" } }), 1);
+  assert.equal((await refund(10000)).status, 200);
+  assert.equal((await refund(2000)).status, 200);
+  assert.equal((await deliver(secret)).status, 200);
+  check("only positive refund deltas", (await refunded()).length, 2);
+  check("refund total", (await refunded()).reduce((n, r) => n + r.amountCents, 0), 10000);
+  check("paid split retained for review", await prisma.commissionSplit.count({ where: { orderId: order.id, status: "PAID" } }), 1);
+  check("unpaid split rejected on full refund", await prisma.commissionSplit.count({ where: { orderId: order.id, status: "REJECTED" } }), 1);
+  check("capture replay cannot reopen refunded order", (await read()).paymentStatus, "REFUNDED");
+  check("fully refunded sale removed from paid revenue", (await report(a.id)).totalRevenueCents, 50100);
+
+  const second = await prisma.order.create({ data: { companyId, customerId: customer.id, partnerProfileId: a.id,
+    consultantProfileId: agent.id, paymentProviderCode: "stripe", totalCents: 10000, subtotalCents: 10000,
+    grossMarginCents: 4000, referralMetadata: { paymentProvider: { providerSessionId: "cs_second" } } } });
+  const metadata = { ...intent.metadata, orderId: second.id };
+  const session = { ...JSON.parse(payload).data.object, id: "cs_second", metadata, payment_intent: "pi_second" };
+  const pi = { ...intent, id: "pi_second", metadata };
+  const complete = (changes: object) => send("checkout.session.completed", { ...session, ...changes });
+  assert.equal((await complete({ payment_status: "unpaid" })).status, 200);
+  for (const change of [{ currency: "eur" }, { amount_total: 9999 }, { id: "cs_wrong" },
+    { metadata: { ...metadata, companyId: randomUUID() } }, { metadata: { ...metadata, stripeMode: "live" } },
+    { metadata: { ...metadata, customerId: randomUUID() } }, { payment_intent: "pi_fixture" }]) {
+    assert.equal((await complete(change)).status, 503);
+  }
+  check("invalid or unpaid sessions cannot capture", await prisma.paymentTransaction.count({ where: { orderId: second.id } }), 0);
+  check("B cannot impersonate an agent with A history", await historyWithinScope(
+    { role: "PARTNER", companyId, partnerProfile: b }, { role: "CONSULTANT", companyId, consultantProfile: agent }), false);
+  const routes = [a, b].map(partner => ({ companyId, partnerProfileId: partner.id, name: "Local", secret: randomUUID(),
+    url: "https://example.test/local", events: ["receipt.ready", "payment.succeeded"] }));
+  await prisma.webhookEndpoint.createMany({ data: routes });
+  const previousFetch = globalThis.fetch;
+  const deliveries: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, "https://example.test/local");
+    const id = new Headers(init?.headers).get("x-afc-delivery");
+    assert.ok(id);
+    deliveries.push(id);
+    return new Response(null, { status: 204 });
+  };
+  const before = await prisma.customer.findUniqueOrThrow({ where: { id: customer.id } });
+  const results = await Promise.all([complete({}), send("payment_intent.succeeded", pi), complete({}), send("payment_intent.succeeded", pi)]);
+  for (const result of results) assert.equal(result.status, 200);
+  globalThis.fetch = previousFetch;
+  check("one receipt and one payment delivery", deliveries.length, 2);
+  check("distinct persistent delivery IDs", new Set(deliveries).size, 2);
+  check("no webhook to B", await prisma.webhookDelivery.count({ where: { companyId, endpoint: { partnerProfileId: b.id } } }), 0);
+  await prisma.webhookEndpoint.updateMany({ where: { companyId }, data: { isActive: false } });
+  check("concurrent checkout and intent use one capture", await prisma.paymentTransaction.count({ where: { orderId: second.id } }), 1);
+  check("lifetime value increases once", (await prisma.customer.findUniqueOrThrow({ where: { id: customer.id } })).lifetimeValueCents - before.lifetimeValueCents, 10000);
+  check("no notification to new partner", await prisma.notification.count({ where: { userId: b.userId } }), 0);
+  check("one notification per order to original partner", await prisma.notification.count({ where: { userId: a.userId } }), 2);
+
+  const callbackToken = randomUUID();
+  const callbackDigest = createHash("sha256").update(callbackToken).digest("hex");
+  const additional = { orderId: second.id, customerId: customer.id, companyId, environment: "test",
+    is_test: true, test_mode: true, callbackToken };
+  const examine = (change = {}, fields = {}) => consultation(new Request("http://localhost/api/webhooks/qualiphy", {
+    method: "POST", body: JSON.stringify({ additional_data: JSON.stringify({ ...additional, ...change }),
+      event: 1, patient_exam_id: 123, exam_status: "approved", ...fields })
+  }));
+  await prisma.order.update({ where: { id: second.id }, data: { orderPipelineStage: "GFE",
+    referralMetadata: { qualiphy: { isTest: true, invite: { patientExamId: 123, callbackDigest } } } } });
+  check("reject unverified consultation", (await examine({ callbackToken: "" })).status, 403);
+  check("reject wrong exam", (await examine({}, { patient_exam_id: 999 })).status, 403);
+  check("reject wrong environment", (await examine({ environment: "live" })).status, 403);
+  assert.equal((await examine()).status, 200);
+  check("accept matching exam", (await prisma.order.findUniqueOrThrow({ where: { id: second.id } })).orderPipelineStage, "APPROVAL");
+  check("duplicate consultation ignored", (await (await examine()).json()).skipped, "duplicate");
+  check("one consultation activity", await prisma.activityLog.count({ where: { companyId, action: "QUALIPHY_WEBHOOK_RECEIVED" } }), 1);
+  await prisma.order.update({ where: { id: second.id }, data: { orderPipelineStage: "SHIPPED", shippedAt: new Date() } });
+  check("late consultation cannot regress shipment", (await (await examine({}, { exam_status: "rejected" })).json()).skipped, "inactive_or_late");
+  process.env.QUALIPHY_API_KEY = randomUUID();
+  await assert.rejects(sendQualiphyExamInvite({ examId: 123, firstName: "Test", lastName: "Fixture", email: "test@example.test",
+    dob: "1990-01-01", phoneNumber: "5555555555", state: "FL", teleState: "FL", webhookUrl: "http://localhost",
+    additionalData: additional }), /Separate Qualiphy test credentials/);
+  delete process.env.QUALIPHY_API_KEY;
+  // Inject a fake Stripe transport. Fail after an ambiguous first transfer and
+  // ensure the saved rate, amount and key survive a change of admin settings.
+  const feeOrder = await prisma.order.create({ data: { companyId, customerId: customer.id, partnerProfileId: a.id,
+    paymentProviderCode: "stripe", totalCents: 10000, subtotalCents: 10000, grossMarginCents: 4000,
+    referralMetadata: { paymentProvider: { providerSessionId: "cs_fee" } } } });
+  await prisma.agencyFeeSetting.create({ data: { companyId, isEnabled: true, feeBps: 1000, stripeConnectedAccountId: "acct_fixture" } });
+  const event = { id: "evt_fee", type: "checkout.session.completed", livemode: false, data: {
+    object: { ...session, id: "cs_fee", metadata: { ...metadata, orderId: feeOrder.id }, payment_intent: "pi_fee" } } } as Stripe.Event;
+  await recordPortalPayment(event);
+  await prisma.agencyFeeSetting.update({ where: { companyId }, data: { feeBps: 1400 } });
+  const keys = new Set<string>();
+  let failOnce = true;
+  const fake = {
+    paymentIntents: { retrieve: async () => ({ ...pi, id: "pi_fee", latest_charge: "ch_fee", metadata: { ...metadata, orderId: feeOrder.id } }) },
+    transfers: {
+      create: async (params: Stripe.TransferCreateParams, opts: Stripe.RequestOptions) => {
+        keys.add(opts.idempotencyKey!);
+        assert.equal(params.amount, 400);
+        if (failOnce) { failOnce = false; throw new Error("fixture outage"); }
+        return { ...params, id: "tr_fixture", livemode: false };
+      },
+      createReversal: async (transfer: string, params: { amount: number }, opts: Stripe.RequestOptions) => {
+        keys.add(opts.idempotencyKey!);
+        return { id: "trr_" + params.amount, transfer, amount: params.amount };
+      }
+    }
+  } as unknown as Stripe;
+  const settle = () => reconcilePortalFee(feeOrder.id, false, fake);
+  await assert.rejects(settle(), /fixture outage/);
+  await Promise.all([settle(), settle()]);
+  await recordPortalPayment(event);
+  await settle();
+  const fees = () => prisma.agencyFeeTransaction.findMany({ where: { orderId: feeOrder.id } });
+  check("single 10 percent transfer on 4000 cent margin", (await fees()).map(row => row.amountCents).join(), "400");
+  for (const cumulative of [2500, 10000, 10000]) {
+    await recordPortalRefund({ reference: "ch_fee", intentId: "pi_fee", eventId: "evt_" + cumulative, livemode: false, amount: 10000, cumulative });
+    await Promise.all([settle(), settle()]);
+  }
+  const reversals = (await fees()).filter(row => row.status === "REVERSED");
+  check("partial then full fee reversal", reversals.reduce((sum, row) => sum + row.amountCents, 0), 400);
+  check("one transfer key and two reversal keys", keys.size, 3);
+  check("no real payouts", await prisma.payoutTransfer.count({ where: { companyId } }), 0);
   if (failures.length) {
     console.error("Release blocked by " + failures.length + " unmet controls.");
     process.exitCode = 1;

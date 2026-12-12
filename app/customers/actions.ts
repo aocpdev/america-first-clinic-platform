@@ -106,6 +106,7 @@ async function customerScope() {
       createData: {
         consultantProfileId: consultant.consultantProfile.id,
         partnerProfileId: consultant.consultantProfile.partnerProfileId,
+        managerProfileId: consultant.consultantProfile.managerProfileId,
         groupLeaderProfileId: consultant.consultantProfile.groupLeaderProfileId
       },
       where: { companyId: consultant.companyId, consultantProfileId: consultant.consultantProfile.id }
@@ -128,11 +129,7 @@ async function customerScope() {
       createData: { partnerProfileId: partnerProfile.id },
       where: {
         companyId: partnerUser.companyId!,
-        OR: [
-          { partnerProfileId: partnerProfile.id },
-          { consultantProfile: { partnerProfileId: partnerProfile.id } },
-          { groupLeaderProfile: { partnerProfileId: partnerProfile.id } }
-        ]
+        partnerProfileId: partnerProfile.id
       }
     };
   }
@@ -143,14 +140,12 @@ async function customerScope() {
     basePath: "/partner/customers",
     createData: {
       partnerProfileId: groupLeaderProfile!.partnerProfileId,
-      groupLeaderProfileId: groupLeaderProfile!.id
+      groupLeaderProfileId: groupLeaderProfile!.id,
+      managerProfileId: groupLeaderProfile!.managerProfileId
     },
     where: {
       companyId: partnerUser.companyId!,
-      OR: [
-        { groupLeaderProfileId: groupLeaderProfile!.id },
-        { consultantProfile: { groupLeaderProfileId: groupLeaderProfile!.id } }
-      ]
+      groupLeaderProfileId: groupLeaderProfile!.id
     }
   };
 }
@@ -340,6 +335,9 @@ export async function deleteCustomer(formData: FormData) {
     where: { customerId },
     select: { id: true }
   });
+  if (orders.length && !["SUPER_ADMIN", "COMPANY_ADMIN"].includes(scope.user.role)) {
+    redirect(`${scope.basePath}?error=customer_has_orders`);
+  }
   const orderIds = orders.map((order) => order.id);
 
   await prisma.$transaction([

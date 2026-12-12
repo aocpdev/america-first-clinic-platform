@@ -51,8 +51,8 @@ export function agencyFeeStatusLabel(status: string) {
 
 export function mapOrderRows(orders: OrderListRecord[]) {
   return orders.map((order) => {
-    const partnerProfile = order.partnerProfile ?? order.consultantProfile?.partnerProfile ?? null;
-    const groupLeaderProfile = order.groupLeaderProfile ?? order.consultantProfile?.groupLeaderProfile ?? null;
+    const partnerProfile = order.partnerProfile;
+    const groupLeaderProfile = order.groupLeaderProfile;
 
     return {
       id: order.id,

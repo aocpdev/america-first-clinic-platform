@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { OrdersTable } from "@/components/orders/orders-table";
 import type { RecordFiltersState } from "@/components/filters/record-filters";
@@ -20,19 +21,7 @@ export default async function PartnerOrdersPage({ searchParams }: { searchParams
 
   const orders = partnerProfile || groupLeaderProfile
     ? await prisma.order.findMany({
-        where: partnerProfile
-          ? {
-              OR: [
-                { partnerProfileId: partnerProfile.id },
-                { consultantProfile: { partnerProfileId: partnerProfile.id } }
-              ]
-            }
-          : {
-              OR: [
-                { groupLeaderProfileId: groupLeaderProfile!.id },
-                { consultantProfile: { groupLeaderProfileId: groupLeaderProfile!.id } }
-              ]
-            },
+        where: assignedScope(user),
         include: orderListInclude,
         orderBy: { createdAt: "desc" },
         take: 200

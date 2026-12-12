@@ -126,14 +126,16 @@ export class StripeProvider extends BasePaymentProvider {
   async refundPayment(input: RefundInput) {
     const config = await getCompanyStripeRuntimeConfig(input.companyId);
     const stripe = this.client(config.secretKey);
-    if (!stripe) return super.refundPayment(input);
+    if (!stripe) throw new Error("Stripe is unavailable for refunds.");
 
     const refund = await stripe.refunds.create({
       payment_intent: input.transactionId,
       amount: input.amount?.amount,
       reason: input.reason === "fraudulent" || input.reason === "duplicate" || input.reason === "requested_by_customer" ? input.reason : undefined
-    });
+    }, { idempotencyKey: `portal_full_refund_${input.transactionId}` });
 
+    if (refund.status !== "succeeded" || refund.amount !== input.amount?.amount || refund.currency !== "usd" ||
+        refund.payment_intent !== input.transactionId) throw new Error("Stripe refund requires review.");
     return this.placeholder("refunded", {
       providerTransactionId: refund.id,
       raw: refund
@@ -141,21 +143,7 @@ export class StripeProvider extends BasePaymentProvider {
   }
 
   async verifyWebhook(payload: string, signature: string | null) {
-    if (!signature) return false;
-
-    for (const config of stripeWebhookConfigs()) {
-      const stripe = this.client(config.secretKey);
-      if (!stripe || !config.webhookSecret) continue;
-
-      try {
-        stripe.webhooks.constructEvent(payload, signature, config.webhookSecret);
-        return true;
-      } catch {
-        // Keep trying the other environment secret.
-      }
-    }
-
-    return false;
+    return Boolean(this.constructWebhookEvent(payload, signature));
   }
 
   constructWebhookEvent(payload: string, signature: string | null) {
@@ -166,7 +154,8 @@ export class StripeProvider extends BasePaymentProvider {
       if (!stripe || !config.webhookSecret) continue;
 
       try {
-        return stripe.webhooks.constructEvent(payload, signature, config.webhookSecret);
+        const event = stripe.webhooks.constructEvent(payload, signature, config.webhookSecret);
+        if (event.livemode === (config.mode === "live")) return event;
       } catch {
         // Keep trying the other environment secret.
       }

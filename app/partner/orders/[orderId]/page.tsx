@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { notFound } from "next/navigation";
 import { BackNavigator } from "@/components/layout/back-navigator";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
@@ -20,29 +21,8 @@ export default async function PartnerOrderDetailPage({
   const receiptStatus = query?.receipt;
   const user = await requirePartner();
   const isGroupLeader = user.role === "GROUP_LEADER";
-  const [partnerProfile, groupLeaderProfile] = await Promise.all([
-    prisma.partnerProfile.findUnique({ where: { userId: user.id } }),
-    prisma.groupLeaderProfile.findUnique({ where: { userId: user.id } })
-  ]);
   const order = await prisma.order.findFirst({
-    where: {
-      id: orderId,
-      ...(partnerProfile
-        ? {
-            OR: [
-              { partnerProfileId: partnerProfile.id },
-              { consultantProfile: { partnerProfileId: partnerProfile.id } }
-            ]
-          }
-        : groupLeaderProfile
-          ? {
-              OR: [
-                { groupLeaderProfileId: groupLeaderProfile.id },
-                { consultantProfile: { groupLeaderProfileId: groupLeaderProfile.id } }
-              ]
-            }
-          : { id: "__no_access__" })
-    },
+    where: { id: orderId, ...assignedScope(user) },
     include: orderListInclude
   });
 

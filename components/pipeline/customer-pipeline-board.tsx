@@ -1340,7 +1340,7 @@ function StageMoveModal({
           {needsTracking ? (
             <div className="rounded-2xl border border-border bg-clinic-mist p-4">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-clinic-navy">Shipping tracking</p>
-              <p className="mt-1 text-xs leading-5 text-slate-500">Add tracking if available. If skipped, the tracking webhook will not be sent.</p>
+              <p className="mt-1 text-xs leading-5 text-slate-500">Tracking is required to mark the order as shipped and approve commissions.</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <select name="shippingCarrier" className="h-11 rounded-xl border border-border bg-white px-3 text-sm font-semibold text-clinic-ink outline-none transition focus:border-clinic-blue focus:ring-4 focus:ring-blue-100" defaultValue={opportunity.shippingCarrier ?? ""}>
                   <option value="">Select carrier</option>
@@ -1352,15 +1352,16 @@ function StageMoveModal({
                 </select>
                 <input
                   name="shippingTrackingCode"
+                  required={stage === "SHIPPED"}
                   defaultValue={opportunity.shippingTrackingCode ?? ""}
                   placeholder="Tracking code"
                   className="h-11 rounded-xl border border-border bg-white px-3 text-sm font-semibold outline-none transition focus:border-clinic-blue focus:ring-4 focus:ring-blue-100"
                 />
               </div>
-              <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-600">
+              {stage === "FULFILLMENT" && (<label className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-600">
                 <input type="checkbox" name="allowFulfillmentWithoutTracking" value="true" className="mt-1" />
                 Move without tracking for now
-              </label>
+              </label>)}
             </div>
           ) : null}
 
@@ -1473,7 +1474,7 @@ function StageMoveModal({
                       <span>
                         <span className="block text-sm font-semibold text-amber-900">Send as Qualiphy test</span>
                         <span className="mt-1 block text-xs leading-5 text-amber-800">
-                          Marks this invite and webhook trail as test data in the pipeline. Use only with a test customer/order.
+                          Requires a separate Qualiphy test account. Use only with a test customer and order.
                         </span>
                       </span>
                     </label>

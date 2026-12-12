@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { notFound } from "next/navigation";
 import { BackNavigator } from "@/components/layout/back-navigator";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
@@ -34,7 +35,7 @@ export default async function ConsultantOrderDetailPage({
     ? await prisma.order.findFirst({
         where: {
           id: orderId,
-          consultantProfileId: user.consultantProfile.id
+          ...assignedScope(user)
         },
         include: orderListInclude
       })

@@ -10,6 +10,7 @@ import { createReferralCode, createReferralSlug } from "@/lib/auth/slug";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import { updateConfirmedAuthUser, upsertConfirmedAuthUserByEmail } from "@/lib/supabase/admin-auth";
 import { roleSchema } from "@/lib/validations/core";
+import { historyWithinScope } from "@/lib/auth/assignment-history";
 import { getAuthenticatedUser, IMPERSONATION_COOKIE, requireRole, requireUser } from "@/lib/auth/current-user";
 import { dashboardPathForRole } from "@/lib/auth/redirects";
 import {
@@ -545,6 +546,7 @@ export async function startImpersonation(formData: FormData) {
   }
 
   const { realUser, target } = await ensureCanImpersonateTarget(targetUserId);
+  if (!await historyWithinScope(realUser, target)) redirect("/login?error=access_denied");
   const cookieStore = await cookies();
   cookieStore.set(IMPERSONATION_COOKIE, target.id, {
     httpOnly: true,

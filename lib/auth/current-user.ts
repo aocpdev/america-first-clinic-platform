@@ -1,3 +1,4 @@
+import { historyWithinScope } from "./assignment-history";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/db/prisma";
@@ -128,7 +129,7 @@ export async function getImpersonationContext() {
     include: userInclude
   });
 
-  if (!activeUser) {
+  if (!activeUser || !await historyWithinScope(realUser, activeUser)) {
     return { realUser, activeUser: realUser, isImpersonating: false };
   }
 

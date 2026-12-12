@@ -91,19 +91,15 @@ function salesCount(orders: HierarchyOrderSummary[], predicate: (order: Hierarch
 }
 
 function partnerOwnsOrder(partnerId: string, order: HierarchyOrderSummary) {
-  return order.partnerProfileId === partnerId || order.consultantProfile?.partnerProfileId === partnerId;
+  return order.partnerProfileId === partnerId;
 }
 
 function leaderOwnsOrder(leaderId: string, order: HierarchyOrderSummary) {
-  return order.groupLeaderProfileId === leaderId || order.consultantProfile?.groupLeaderProfileId === leaderId;
+  return order.groupLeaderProfileId === leaderId;
 }
 
 function managerOwnsOrder(managerId: string, order: HierarchyOrderSummary) {
-  return (
-    order.managerProfileId === managerId ||
-    order.groupLeaderProfile?.managerProfileId === managerId ||
-    order.consultantProfile?.managerProfileId === managerId
-  );
+  return order.managerProfileId === managerId;
 }
 
 function managerPersonalOrder(managerId: string, order: HierarchyOrderSummary) {

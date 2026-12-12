@@ -54,7 +54,10 @@ function normalizePatientExam(item: unknown): QualiphyPatientExam | null {
 }
 
 export async function sendQualiphyExamInvite(input: QualiphyExamInviteInput): Promise<QualiphyExamInviteResult> {
-  const apiKey = process.env.QUALIPHY_API_KEY?.trim();
+  const test = input.additionalData.is_test === true;
+  const liveKey = process.env.QUALIPHY_API_KEY?.trim();
+  const apiKey = test ? process.env.QUALIPHY_TEST_API_KEY?.trim() : liveKey;
+  if (test && (!apiKey || apiKey === liveKey)) throw new Error("Separate Qualiphy test credentials are required.");
   if (!apiKey) {
     throw new Error("Qualiphy API key is not configured.");
   }

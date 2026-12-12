@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import Link from "next/link";
 import { UserRole, UserStatus } from "@prisma/client";
 import { approveConsultant, rejectConsultant } from "@/app/(auth)/actions";
@@ -187,30 +188,7 @@ export default async function PartnerConsultantsPage({
           orderBy: { displayName: "asc" }
         }),
         prisma.order.findMany({
-          where: groupLeaderProfile
-            ? {
-                OR: [
-                  { groupLeaderProfileId: groupLeaderProfile.id },
-                  { consultantProfile: { groupLeaderProfileId: groupLeaderProfile.id } }
-                ]
-              }
-            : managerProfile
-              ? {
-                  OR: [
-                    { managerProfileId: managerProfile.id },
-                    { groupLeaderProfile: { managerProfileId: managerProfile.id } },
-                    { consultantProfile: { managerProfileId: managerProfile.id } },
-                    { consultantProfile: { groupLeaderProfile: { managerProfileId: managerProfile.id } } }
-                  ]
-                }
-            : {
-                OR: [
-                  { partnerProfileId: effectivePartnerProfileId },
-                  { managerProfile: { partnerProfileId: effectivePartnerProfileId } },
-                  { groupLeaderProfile: { partnerProfileId: effectivePartnerProfileId } },
-                  { consultantProfile: { partnerProfileId: effectivePartnerProfileId } }
-                ]
-              },
+          where: assignedScope(user),
           select: {
             totalCents: true,
             partnerProfileId: true,

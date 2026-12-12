@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { PartnerProductsClient } from "@/app/partner/products/partner-products-client";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { Card } from "@/components/ui/card";
@@ -70,25 +71,7 @@ export default async function PartnerProductsPage() {
       by: ["productId"],
       where: {
         product: { companyId },
-        ...(partnerProfile
-          ? {
-              order: {
-                OR: [
-                  { partnerProfileId: partnerProfile.id },
-                  { consultantProfile: { partnerProfileId: partnerProfile.id } }
-                ]
-              }
-            }
-          : groupLeaderProfile
-            ? {
-                order: {
-                  OR: [
-                    { groupLeaderProfileId: groupLeaderProfile.id },
-                    { consultantProfile: { groupLeaderProfileId: groupLeaderProfile.id } }
-                  ]
-                }
-              }
-            : {})
+        order: assignedScope(user)
       },
       _sum: {
         quantity: true,

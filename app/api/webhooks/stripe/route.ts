@@ -1,21 +1,15 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/db/prisma";
-import { companyAdminUserIds, moneyFromCents, notifyUsers, orderRecipientUserIds, personDisplayName } from "@/lib/notifications";
 import { StripeProvider } from "@/lib/payments/providers/stripe-provider";
-import { processAgencyFeeReversal, processAgencyFeeTransfer } from "@/lib/payments/agency-fee";
+import { reconcilePortalFee } from "@/lib/payments/agency-fee";
 import { stripeRuntimeConfigForEvent } from "@/lib/payments/stripe-config";
-import { phoneForWebhook } from "@/lib/phone";
-import { orderReceiptUrl } from "@/lib/payments/short-links";
-import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
+import { acceptPortalRefund, recordPortalPayment } from "@/lib/payments/portal-stripe";
+import { deliverPortalPayment } from "@/lib/webhooks/dispatch";
 import { isRxStripeEvent, processRxStripeWebhook } from "@/lib/payments/rx-stripe-webhook";
 import { rxWebhookCanProcess } from "@/lib/payments/rx-checkout-release";
 import { reconcileRxAgencyFee } from "@/lib/payments/rx-agency-fee";
 import { dispatchRxPaymentCaptured } from "@/lib/payments/rx-payment-effects";
-
-function jsonSafe(value: unknown) {
-  return JSON.parse(JSON.stringify(value));
-}
 
 async function saveStripePaymentMethod(paymentIntent: Stripe.PaymentIntent) {
   if (!paymentIntent.customer || !paymentIntent.payment_method || typeof paymentIntent.payment_method !== "string") return;
@@ -61,190 +55,6 @@ async function saveStripePaymentMethod(paymentIntent: Stripe.PaymentIntent) {
   });
 }
 
-async function markOrderCaptured({
-  orderId,
-  providerTransactionId,
-  eventType,
-  rawEvent,
-  chargeId,
-  livemode,
-  metadataMode
-}: {
-  orderId: string;
-  providerTransactionId: string | null;
-  eventType: string;
-  rawEvent: unknown;
-  chargeId?: string | null;
-  livemode?: boolean;
-  metadataMode?: string | null;
-}) {
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: {
-      customer: true,
-      consultantProfile: {
-        include: {
-          user: true,
-          partnerProfile: true,
-          managerProfile: true,
-          groupLeaderProfile: { include: { managerProfile: true } }
-        }
-      },
-      partnerProfile: { include: { user: true } },
-      managerProfile: true,
-      groupLeaderProfile: { include: { user: true, managerProfile: true } }
-    }
-  });
-
-  if (!order) return;
-  const wasCaptured = order.paymentStatus === "CAPTURED";
-
-  await prisma.$transaction([
-    prisma.order.update({
-      where: { id: order.id },
-      data: {
-        paymentStatus: "CAPTURED",
-        orderStatus: "PROCESSING",
-        orderPipelineStage: "NEW_SALE",
-        orderPipelineUpdatedAt: new Date(),
-        commissionStatus: "PENDING"
-      }
-    }),
-    prisma.paymentTransaction.create({
-      data: {
-        companyId: order.companyId,
-        orderId: order.id,
-        providerCode: "stripe",
-        providerTransactionId,
-        amountCents: order.totalCents,
-        status: "CAPTURED",
-        eventType,
-        rawEvent: jsonSafe(rawEvent)
-      }
-    }),
-    ...(wasCaptured
-      ? []
-      : [
-          prisma.customer.update({
-            where: { id: order.customerId },
-            data: {
-              lifetimeValueCents: { increment: order.totalCents },
-              lastPurchaseAt: new Date(),
-              pipelineStage: "NEW_SALE",
-              pipelineUpdatedAt: new Date()
-            }
-          })
-        ])
-  ]);
-
-  if (!wasCaptured) {
-    const adminIds = await companyAdminUserIds(prisma, order.companyId);
-    const customerName = personDisplayName(order.customer);
-    await notifyUsers(prisma, [
-      ...orderRecipientUserIds(order).map((userId) => ({
-        userId,
-        title: "Payment received",
-        body: `${customerName}'s order is paid and now pending clinical review.`,
-        metadata: {
-          type: "order_payment",
-          orderId: order.id,
-          customerId: order.customerId,
-          stage: "NEW_SALE",
-          amountCents: order.totalCents
-        }
-      })),
-      ...adminIds.map((userId) => ({
-        userId,
-        title: "New sale ready for Exam",
-        body: `${customerName} paid ${moneyFromCents(order.totalCents)}. Start the Exam workflow.`,
-        metadata: {
-          type: "order_payment",
-          orderId: order.id,
-          customerId: order.customerId,
-          stage: "NEW_SALE",
-          amountCents: order.totalCents
-        }
-      }))
-    ]);
-  }
-
-  const payload = {
-    provider: "stripe",
-    providerTransactionId,
-    orderId: order.id,
-    customerId: order.customerId,
-    customerEmail: order.customer.email,
-    customerPhone: phoneForWebhook(order.customer.phone),
-    customerName: [order.customer.firstName, order.customer.lastName].filter(Boolean).join(" ").trim() || order.customer.email,
-    amountCents: order.totalCents,
-    currency: "USD",
-    receiptUrl: orderReceiptUrl(order.id)
-  };
-
-  await dispatchWebhookEvent({
-    companyId: order.companyId,
-    partnerProfileId: order.partnerProfileId ?? order.consultantProfile?.partnerProfileId,
-    eventType: "payment.succeeded",
-    payload
-  });
-  await dispatchWebhookEvent({
-    companyId: order.companyId,
-    partnerProfileId: order.partnerProfileId ?? order.consultantProfile?.partnerProfileId,
-    eventType: "receipt.ready",
-    payload
-  });
-
-  await processAgencyFeeTransfer({
-    orderId: order.id,
-    paymentIntentId: providerTransactionId,
-    chargeId,
-    livemode,
-    metadataMode,
-    rawEvent
-  });
-}
-
-async function markOrderFailed(orderId: string, providerTransactionId: string | null, eventType: string, rawEvent: unknown) {
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: { customer: true, consultantProfile: true }
-  });
-  if (!order) return;
-
-  await prisma.order.update({
-    where: { id: order.id },
-    data: { paymentStatus: "FAILED" }
-  });
-  await prisma.paymentTransaction.create({
-    data: {
-      companyId: order.companyId,
-      orderId: order.id,
-      providerCode: "stripe",
-      providerTransactionId,
-      amountCents: order.totalCents,
-      status: "FAILED",
-      eventType,
-      rawEvent: jsonSafe(rawEvent)
-    }
-  });
-
-  await dispatchWebhookEvent({
-    companyId: order.companyId,
-    partnerProfileId: order.partnerProfileId ?? order.consultantProfile?.partnerProfileId,
-    eventType: "payment.failed",
-    payload: {
-      provider: "stripe",
-      providerTransactionId,
-      orderId: order.id,
-      customerId: order.customerId,
-      customerEmail: order.customer.email,
-      customerPhone: phoneForWebhook(order.customer.phone),
-      amountCents: order.totalCents,
-      currency: "USD"
-    }
-  });
-}
-
 export async function POST(request: Request) {
   const payload = await request.text();
   const signature = request.headers.get("stripe-signature");
@@ -273,94 +83,26 @@ export async function POST(request: Request) {
     }
   }
 
-  if (event.type === "checkout.session.completed") {
-    const session = event.data.object as Stripe.Checkout.Session;
-    const orderId = session.metadata?.orderId;
-    if (orderId) {
-      await markOrderCaptured({
-        orderId,
-        providerTransactionId: typeof session.payment_intent === "string" ? session.payment_intent : null,
-        eventType: event.type,
-        rawEvent: event,
-        livemode: session.livemode,
-        metadataMode: session.metadata?.stripeMode
-      });
-    }
-  }
-
-  if (event.type === "payment_intent.succeeded") {
-    const paymentIntent = event.data.object as Stripe.PaymentIntent;
-    const orderId = paymentIntent.metadata.orderId;
-    if (orderId) {
-      await saveStripePaymentMethod(paymentIntent);
-      await markOrderCaptured({
-        orderId,
-        providerTransactionId: paymentIntent.id,
-        eventType: event.type,
-        rawEvent: event,
-        chargeId: typeof paymentIntent.latest_charge === "string" ? paymentIntent.latest_charge : paymentIntent.latest_charge?.id,
-        livemode: paymentIntent.livemode,
-        metadataMode: paymentIntent.metadata.stripeMode
-      });
-    }
-  }
-
-  if (event.type === "payment_intent.payment_failed") {
-    const paymentIntent = event.data.object as Stripe.PaymentIntent;
-    const orderId = paymentIntent.metadata.orderId;
-    if (orderId) {
-      await markOrderFailed(orderId, paymentIntent.id, event.type, event);
-    }
-  }
-
-  if (event.type === "charge.refunded") {
-    const charge = event.data.object as Stripe.Charge;
-    const paymentIntentId = typeof charge.payment_intent === "string" ? charge.payment_intent : null;
-    const transaction = paymentIntentId
-      ? await prisma.paymentTransaction.findFirst({
-          where: { providerCode: "stripe", providerTransactionId: paymentIntentId },
-          include: { order: true }
-        })
-      : null;
-
-    if (transaction?.order) {
-      await prisma.order.update({
-        where: { id: transaction.orderId },
-        data: {
-          paymentStatus: "REFUNDED",
-          orderStatus: "REFUNDED",
-          orderPipelineStage: "DEFERRED",
-          orderPipelineUpdatedAt: new Date(),
-          commissionStatus: "REJECTED"
+  try {
+    if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded" ||
+        event.type === "payment_intent.succeeded" || event.type === "payment_intent.payment_failed") {
+      const work = await recordPortalPayment(event);
+      if (work) {
+        const effects = [deliverPortalPayment(work)];
+        if (work.paid) {
+          effects.push(reconcilePortalFee(work.orderId, event.livemode));
+          if (event.type === "payment_intent.succeeded") effects.push(saveStripePaymentMethod(event.data.object));
         }
-      });
-      await prisma.commission.updateMany({
-        where: { orderId: transaction.orderId },
-        data: { status: "REJECTED" }
-      });
-      await prisma.commissionSplit.updateMany({
-        where: { orderId: transaction.orderId },
-        data: { status: "REJECTED" }
-      });
-      await prisma.paymentTransaction.create({
-        data: {
-          companyId: transaction.companyId,
-          orderId: transaction.orderId,
-          providerCode: "stripe",
-          providerTransactionId: charge.id,
-          amountCents: charge.amount_refunded,
-          status: "REFUNDED",
-          eventType: event.type,
-          rawEvent: jsonSafe(event)
-        }
-      });
-      await processAgencyFeeReversal({
-        orderId: transaction.orderId,
-        refundedAmountCents: charge.amount_refunded,
-        livemode: charge.livemode,
-        rawEvent: event
-      });
+        const results = await Promise.allSettled(effects);
+        if (results.some(result => result.status === "rejected")) throw new Error("PAYMENT_EFFECT_RETRY");
+      }
+    } else if (event.type === "charge.refunded") {
+      const orderId = await acceptPortalRefund(event);
+      if (orderId) await reconcilePortalFee(orderId, event.livemode);
     }
+  } catch {
+    console.error("Portal Stripe event requires retry or review", { eventId: event.id, eventType: event.type });
+    return NextResponse.json({ error: "Payment requires retry or review" }, { status: 503 });
   }
 
   return NextResponse.json({ received: true, provider: "stripe", event: event.type });

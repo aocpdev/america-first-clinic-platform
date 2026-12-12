@@ -302,7 +302,7 @@ async function createWorkspaceOrder(
       redirect(`${redirectBasePath}?error=customer_not_assigned`);
     }
 
-    if (workspace === "partner" && existingCustomer?.partnerProfileId && existingCustomer.partnerProfileId !== partnerProfileId) {
+    if (workspace !== "admin" && existingCustomer?.partnerProfileId && existingCustomer.partnerProfileId !== partnerProfileId) {
       redirect(`${redirectBasePath}?error=customer_not_assigned`);
     }
 
@@ -366,12 +366,7 @@ async function createWorkspaceOrder(
     customerWhere = {
       id: customerId,
       companyId,
-      OR: [
-        { partnerProfileId },
-        { managerProfile: { partnerProfileId } },
-        { groupLeaderProfile: { partnerProfileId } },
-        { consultantProfile: { partnerProfileId } }
-      ]
+      partnerProfileId
     };
   }
 
@@ -380,12 +375,7 @@ async function createWorkspaceOrder(
     customerWhere = {
       id: customerId,
       companyId,
-      OR: [
-        { managerProfileId },
-        { groupLeaderProfile: { managerProfileId } },
-        { consultantProfile: { managerProfileId } },
-        { consultantProfile: { groupLeaderProfile: { managerProfileId } } }
-      ]
+      managerProfileId
     };
   }
 
@@ -394,10 +384,7 @@ async function createWorkspaceOrder(
     customerWhere = {
       id: customerId,
       companyId,
-      OR: [
-        { groupLeaderProfileId },
-        { consultantProfile: { groupLeaderProfileId } }
-      ]
+      groupLeaderProfileId
     };
   }
 
@@ -837,6 +824,7 @@ export async function createConsultantOrder(formData: FormData) {
     consultantProfileId,
     partnerProfileId: user.consultantProfile.partnerProfileId,
     groupLeaderProfileId: user.consultantProfile.groupLeaderProfileId,
+    managerProfileId: user.consultantProfile.managerProfileId,
     redirectBasePath: "/consultant/sales"
   });
 }
@@ -856,6 +844,7 @@ export async function createPartnerOrder(formData: FormData) {
     actorUserId: user.id,
     partnerProfileId: partnerProfile?.id ?? groupLeaderProfile!.partnerProfileId,
     groupLeaderProfileId: groupLeaderProfile?.id ?? null,
+    managerProfileId: groupLeaderProfile?.managerProfileId ?? null,
     redirectBasePath: "/partner/sales"
   });
 }

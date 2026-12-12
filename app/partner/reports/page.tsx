@@ -24,9 +24,9 @@ export default async function PartnerReportsPage({
     prisma.groupLeaderProfile.findUnique({ where: { userId: user.id } })
   ]);
 
-  const reportInput = partnerProfile
+  const reportInput = user.role === "PARTNER" && partnerProfile
     ? { companyId: user.companyId!, role: "partner" as const, partnerProfileId: partnerProfile.id, dateRange: range }
-    : groupLeaderProfile
+    : isGroupLeader && groupLeaderProfile
       ? { companyId: user.companyId!, role: "group_leader" as const, groupLeaderProfileId: groupLeaderProfile.id, dateRange: range }
       : null;
 

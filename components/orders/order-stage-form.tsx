@@ -85,7 +85,7 @@ export function OrderStageForm({
         <div className="rounded-2xl border border-border bg-clinic-mist p-4">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-clinic-navy">Shipping tracking</p>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            Add tracking before fulfillment when possible. If no tracking is entered, no tracking webhook will be sent.
+            Tracking is required to mark the order as shipped and approve commissions.
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <select
@@ -102,15 +102,16 @@ export function OrderStageForm({
             </select>
             <input
               name="shippingTrackingCode"
+              required={stage === "SHIPPED"}
               defaultValue={shippingTrackingCode ?? ""}
               placeholder="Tracking code"
               className="h-11 rounded-xl border border-border bg-white px-3 text-sm font-semibold outline-none transition focus:border-clinic-blue focus:ring-4 focus:ring-blue-100"
             />
           </div>
-          <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-600">
+          {stage === "FULFILLMENT" && (<label className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-600">
             <input type="checkbox" name="allowFulfillmentWithoutTracking" value="true" className="mt-1" />
             Continue without tracking for now
-          </label>
+          </label>)}
         </div>
       ) : null}
 

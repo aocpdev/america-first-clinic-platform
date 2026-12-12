@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -112,7 +114,7 @@ export async function POST(request: Request) {
   const additionalData = parseAdditionalData(body.additional_data);
   const orderId = stringValue(additionalData?.orderId);
 
-  if (!orderId) {
+  if (!z.string().uuid().safeParse(orderId).success) {
     return NextResponse.json({ ok: true, received: true, skipped: "missing_order_id" });
   }
 
@@ -142,11 +144,33 @@ export async function POST(request: Request) {
   const existingMetadata = metadataObject(order.referralMetadata);
   const existingQualiphy = metadataObject(existingMetadata.qualiphy);
   const existingEvents = Array.isArray(existingQualiphy.events) ? existingQualiphy.events : [];
-  const rawPatientExamId = body.patient_exam_id ?? existingQualiphy.patientExamId ?? record(existingQualiphy.invite)?.patientExamId ?? null;
-  const patientExamId = typeof rawPatientExamId === "string" || typeof rawPatientExamId === "number" ? rawPatientExamId : null;
+  const invite = record(existingQualiphy.invite);
+  const patientExamId = body.patient_exam_id;
+  const token = stringValue(additionalData?.callbackToken);
+  const isTest = existingQualiphy.isTest === true;
+  // Only accept callbacks correlated to the invitation. Earlier invitations
+  // lack the per-invite secret and need manual verification before rollout.
+  if (!invite?.callbackDigest || !token || createHash("sha256").update(token).digest("hex") !== invite.callbackDigest ||
+      additionalData?.companyId !== order.companyId || additionalData.customerId !== order.customerId ||
+      additionalData.environment !== (isTest ? "test" : "live") ||
+      booleanValue(additionalData.is_test) !== isTest || booleanValue(additionalData.test_mode) !== isTest ||
+      (typeof patientExamId !== "string" && typeof patientExamId !== "number") ||
+      invite.patientExamId == null || String(patientExamId) !== String(invite.patientExamId)) {
+    return NextResponse.json({ error: "Unverified consultation" }, { status: 403 });
+  }
+  if (!event || ![1, 2, 3].includes(event) || order.paymentStatus !== "CAPTURED" || order.shippedAt ||
+      ["SHIPPED", "DEFERRED"].includes(order.orderPipelineStage) || ["REFUNDED", "CANCELLED"].includes(order.orderStatus) ||
+      (event === 1 && ["PRESCRIPTION_CONFIRMED", "FULFILLMENT"].includes(order.orderPipelineStage)) ||
+      (event === 2 && order.orderPipelineStage === "FULFILLMENT")) {
+    return NextResponse.json({ ok: true, skipped: "inactive_or_late" });
+  }
   const examStatus = stringValue(body.exam_status);
   const rxStatus = stringValue(body.rx_status);
-  const isTest = booleanValue(additionalData?.is_test) || booleanValue(additionalData?.test_mode) || existingQualiphy.isTest === true;
+  const fingerprint = createHash("sha256").update(JSON.stringify([event, patientExamId, examStatus, rxStatus,
+    stringValue(body.tracking_number), stringValue(body.delivery_service), stringValue(body.exam_url)])).digest("hex");
+  if (existingEvents.some(item => record(item)?.fingerprint === fingerprint)) {
+    return NextResponse.json({ ok: true, skipped: "duplicate" });
+  }
 
   const qualiphy = {
     ...existingQualiphy,
@@ -165,7 +189,7 @@ export async function POST(request: Request) {
         rxStatus: rxStatus || null,
         patientExamId,
         isTest,
-        raw: payload
+        fingerprint
       }
     ]
   };
@@ -224,9 +248,13 @@ export async function POST(request: Request) {
 
   await prisma.$transaction([
     prisma.order.update({
-      where: { id: order.id },
+      where: { id: order.id, updatedAt: order.updatedAt, paymentStatus: "CAPTURED" },
       data: nextData
     }),
+    ...(nextStage === "DEFERRED" ? [
+      prisma.commission.updateMany({ where: { orderId: order.id, status: { in: ["PENDING", "APPROVED"] }, paidAt: null }, data: { status: "REJECTED" } }),
+      prisma.commissionSplit.updateMany({ where: { orderId: order.id, status: { in: ["PENDING", "APPROVED"] }, paidAt: null }, data: { status: "REJECTED" } })
+    ] : []),
     ...(nextStage
       ? [
           prisma.customer.update({
@@ -306,7 +334,7 @@ export async function POST(request: Request) {
   if (outboundEvent) {
     await dispatchWebhookEvent({
       companyId: order.companyId,
-      partnerProfileId: order.partnerProfileId ?? order.consultantProfile?.partnerProfileId,
+      partnerProfileId: order.partnerProfileId,
       eventType: outboundEvent,
       payload: {
         orderId: order.id,

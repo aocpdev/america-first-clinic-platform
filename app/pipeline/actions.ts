@@ -1,19 +1,20 @@
 "use server";
 
+import { assignedScope } from "@/lib/orders/access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/current-user";
 import { prisma } from "@/lib/db/prisma";
 import { notifyUsers, orderRecipientUserIds, personDisplayName } from "@/lib/notifications";
-import { getPaymentProvider } from "@/lib/payments/registry";
-import type { PaymentProviderCode } from "@/lib/payments/types";
+import { refundDeferredOrder } from "@/lib/payments/portal-refund";
 import { phoneForWebhook } from "@/lib/phone";
 import type { QualiphyPatientExam } from "@/lib/qualiphy/invites";
 import { sendQualiphyExamInvite } from "@/lib/qualiphy/invites";
 import { carrierTrackingUrl, normalizeCarrier } from "@/lib/orders/tracking";
 import { isCustomerPipelineStage, isOrderPipelineStage, orderPipelineLabel } from "@/lib/sales/pipeline";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { publicSiteBaseUrl } from "@/lib/urls";
+import { createHash, randomBytes } from "node:crypto";
+import { portalBaseUrl } from "@/lib/urls";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
 
 function value(formData: FormData, key: string) {
@@ -88,10 +89,6 @@ function pipelineNotificationCopy(stage: string, customerName: string) {
   };
 }
 
-function jsonSafe(value: unknown) {
-  return JSON.parse(JSON.stringify(value));
-}
-
 function objectMetadata(metadata: unknown) {
   return metadata && typeof metadata === "object" && !Array.isArray(metadata) ? { ...(metadata as Record<string, unknown>) } : {};
 }
@@ -131,6 +128,7 @@ type QualiphySelection = {
   invite?: {
     sentAt: string;
     webhookUrl: string;
+    callbackDigest: string;
     meetingUrl: string | null;
     meetingUuid: string | null;
     patientExams: QualiphyPatientExam[];
@@ -161,24 +159,7 @@ async function accessibleOrder(user: Awaited<ReturnType<typeof requireUser>>, or
   return prisma.order.findFirst({
     where: {
       id: orderId,
-      companyId: user.companyId,
-      ...(user.role === "CONSULTANT"
-        ? { consultantProfileId: user.consultantProfile?.id ?? "__no_access__" }
-        : user.role === "PARTNER"
-          ? {
-              OR: [
-                { partnerProfileId: user.partnerProfile?.id ?? "__no_access__" },
-                { consultantProfile: { partnerProfileId: user.partnerProfile?.id ?? "__no_access__" } }
-              ]
-            }
-          : user.role === "GROUP_LEADER"
-            ? {
-                OR: [
-                  { groupLeaderProfileId: user.groupLeaderProfile?.id ?? "__no_access__" },
-                  { consultantProfile: { groupLeaderProfileId: user.groupLeaderProfile?.id ?? "__no_access__" } }
-                ]
-              }
-            : {})
+      ...assignedScope(user)
     },
     include: {
       customer: {
@@ -198,11 +179,7 @@ async function accessibleOrder(user: Awaited<ReturnType<typeof requireUser>>, or
       partnerProfile: true,
       managerProfile: true,
       groupLeaderProfile: { include: { managerProfile: true } },
-      paymentTransactions: {
-        where: { status: "CAPTURED", providerTransactionId: { not: null } },
-        orderBy: { createdAt: "desc" },
-        take: 1
-      },
+      paymentTransactions: { where: { status: "REFUNDED" }, select: { id: true }, take: 1 },
       clinicalDocuments: {
         orderBy: { createdAt: "desc" }
       }
@@ -219,35 +196,15 @@ export async function updateCustomerPipelineStage(formData: FormData) {
     redirect("/login?error=invalid_pipeline_update");
   }
 
-  const customer = await prisma.customer.findUnique({
-    where: { id: customerId },
-    include: {
-      consultantProfile: {
-        select: {
-          id: true,
-          partnerProfileId: true
-        }
-      },
-      partnerProfile: {
-        select: { id: true }
-      }
-    }
+  const customer = await prisma.customer.findFirst({
+    where: { id: customerId, ...assignedScope(user) }
   });
 
   if (!customer || customer.companyId !== user.companyId) {
     redirect("/login?error=access_denied");
   }
 
-  if (user.role === "CONSULTANT") {
-    if (!user.consultantProfile?.id || customer.consultantProfileId !== user.consultantProfile.id) {
-      redirect("/login?error=access_denied");
-    }
-  } else if (user.role === "PARTNER") {
-    const partnerProfile = await prisma.partnerProfile.findUnique({ where: { userId: user.id } });
-    if (!partnerProfile || (customer.partnerProfileId !== partnerProfile.id && customer.consultantProfile?.partnerProfileId !== partnerProfile.id)) {
-      redirect("/login?error=access_denied");
-    }
-  } else if (user.role !== "COMPANY_ADMIN" && user.role !== "SUPER_ADMIN") {
+  if (!["CONSULTANT", "PARTNER", "COMPANY_ADMIN", "SUPER_ADMIN"].includes(user.role)) {
     redirect("/login?error=access_denied");
   }
 
@@ -506,6 +463,12 @@ export async function updatePipelineOrderStage(formData: FormData) {
   if (!order) {
     redirect(`${returnPath}?stage=not_found`);
   }
+  if (order.paymentStatus === "REFUNDED" || order.orderStatus === "CANCELLED" ||
+      (requestedStage === "DEFERRED" && (order.shippedAt || order.orderPipelineStage === "SHIPPED")) ||
+      (requestedStage === "SHIPPED" && (order.paymentStatus !== "CAPTURED" || order.paymentTransactions.length ||
+        order.commissionStatus === "PAID" || order.commissionStatus === "REJECTED"))) {
+    redirect(`${returnPath}?stage=refund_review_required`);
+  }
 
   const shippingCarrier = normalizeCarrier(value(formData, "shippingCarrier"));
   const shippingTrackingCode = value(formData, "shippingTrackingCode");
@@ -553,11 +516,13 @@ export async function updatePipelineOrderStage(formData: FormData) {
   }
 
   if (requestedStage === "GFE" && qualiphyExamMode === "send") {
+    if (order.paymentStatus !== "CAPTURED" || order.shippedAt) redirect(`${returnPath}?stage=refund_review_required`);
     if (!order.customer.firstName || !order.customer.lastName || !patientDob || !patientPhone || !patientState) {
       redirect(`${returnPath}?stage=qualiphy_patient_required`);
     }
 
     try {
+      const callbackToken = randomBytes(32).toString("hex");
       const invite = await sendQualiphyExamInvite({
         examId: Number(qualiphyExamId),
         firstName: order.customer.firstName,
@@ -567,9 +532,10 @@ export async function updatePipelineOrderStage(formData: FormData) {
         phoneNumber: patientPhone,
         state: patientState,
         teleState: patientState,
-        webhookUrl: `${publicSiteBaseUrl()}/api/webhooks/qualiphy`,
+        webhookUrl: `${portalBaseUrl()}/api/webhooks/qualiphy`,
         gender: genderForQualiphy(order.customer.birthSex),
         additionalData: {
+          callbackToken,
           orderId: order.id,
           customerId: order.customerId,
           companyId: order.companyId,
@@ -592,8 +558,9 @@ export async function updatePipelineOrderStage(formData: FormData) {
       qualiphySelection = {
         ...qualiphySelection!,
         invite: {
+          callbackDigest: createHash("sha256").update(callbackToken).digest("hex"),
           sentAt: now.toISOString(),
-          webhookUrl: `${publicSiteBaseUrl()}/api/webhooks/qualiphy`,
+          webhookUrl: `${portalBaseUrl()}/api/webhooks/qualiphy`,
           meetingUrl: invite.meetingUrl,
           meetingUuid: invite.meetingUuid,
           patientExams: invite.patientExams,
@@ -606,50 +573,26 @@ export async function updatePipelineOrderStage(formData: FormData) {
     }
   }
 
-  if ((requestedStage === "FULFILLMENT" || requestedStage === "SHIPPED") && !shippingTrackingCode && !order.shippingTrackingCode && !allowWithoutTracking) {
+  if ((requestedStage === "FULFILLMENT" || requestedStage === "SHIPPED") && !shippingTrackingCode && !order.shippingTrackingCode && (requestedStage === "SHIPPED" || !allowWithoutTracking)) {
     redirect(`${returnPath}?stage=tracking_required`);
   }
 
   const nextCarrier = shippingCarrier || order.shippingCarrier;
   const nextTrackingCode = shippingTrackingCode || order.shippingTrackingCode;
 
-  const nextPaymentStatus = requestedStage === "DEFERRED" && order.paymentStatus === "CAPTURED" ? "REFUNDED" : order.paymentStatus;
-
   if (requestedStage === "DEFERRED" && order.paymentStatus === "CAPTURED") {
     const confirmation = value(formData, "refundConfirmation").toLowerCase();
     if (confirmation !== "refunded") {
       redirect(`${returnPath}?stage=refund_confirmation_required`);
     }
-
-    const transaction = order.paymentTransactions[0];
-    if (!transaction?.providerTransactionId) {
-      redirect(`${returnPath}?stage=refund_transaction_missing`);
+    if (!await refundDeferredOrder(order.id, order.companyId, user.id)) {
+      redirect(`${returnPath}?stage=refund_review_required`);
     }
-
-    const refund = await getPaymentProvider(order.paymentProviderCode as PaymentProviderCode).refundPayment({
-      companyId: order.companyId,
-      transactionId: transaction.providerTransactionId,
-      amount: { amount: order.totalCents, currency: "USD" },
-      reason: "requested_by_customer"
-    });
-
-    await prisma.paymentTransaction.create({
-      data: {
-        companyId: order.companyId,
-        orderId: order.id,
-        providerCode: order.paymentProviderCode,
-        providerTransactionId: refund.providerTransactionId,
-        amountCents: order.totalCents,
-        status: "REFUNDED",
-        eventType: "order.deferred_refund",
-        rawEvent: jsonSafe(refund.raw ?? refund)
-      }
-    });
   }
 
   await prisma.$transaction([
     prisma.order.update({
-      where: { id: order.id },
+      where: { id: order.id, ...(requestedStage === "SHIPPED" ? { paymentStatus: "CAPTURED", paymentTransactions: { none: { status: "REFUNDED" } } } : {}) },
       data: {
         orderPipelineStage: requestedStage,
         orderPipelineUpdatedAt: now,
@@ -661,7 +604,6 @@ export async function updatePipelineOrderStage(formData: FormData) {
               : requestedStage === "AWAITING_PAYMENT"
                 ? "PENDING"
                 : "PROCESSING",
-        paymentStatus: nextPaymentStatus,
         ...(nextTrackingCode
           ? {
               shippingCarrier: nextCarrier || "other",
@@ -695,11 +637,11 @@ export async function updatePipelineOrderStage(formData: FormData) {
     ...(requestedStage === "SHIPPED" && order.paymentStatus === "CAPTURED"
       ? [
           prisma.commission.updateMany({
-            where: { orderId: order.id },
+            where: { orderId: order.id, status: "PENDING", paidAt: null },
             data: { status: "APPROVED", approvedAt: now }
           }),
           prisma.commissionSplit.updateMany({
-            where: { orderId: order.id },
+            where: { orderId: order.id, status: "PENDING", paidAt: null },
             data: { status: "APPROVED" }
           })
         ]
@@ -707,11 +649,11 @@ export async function updatePipelineOrderStage(formData: FormData) {
     ...(requestedStage === "DEFERRED"
       ? [
           prisma.commission.updateMany({
-            where: { orderId: order.id },
+            where: { orderId: order.id, status: { in: ["APPROVED", "PENDING"] }, paidAt: null },
             data: { status: "REJECTED" }
           }),
           prisma.commissionSplit.updateMany({
-            where: { orderId: order.id },
+            where: { orderId: order.id, status: { in: ["APPROVED", "PENDING"] }, paidAt: null },
             data: { status: "REJECTED" }
           })
         ]
@@ -737,7 +679,7 @@ export async function updatePipelineOrderStage(formData: FormData) {
   if (nextTrackingCode && (requestedStage === "FULFILLMENT" || requestedStage === "SHIPPED")) {
     await dispatchWebhookEvent({
       companyId: order.companyId,
-      partnerProfileId: order.partnerProfileId ?? order.consultantProfile?.partnerProfileId,
+      partnerProfileId: order.partnerProfileId,
       eventType: "shipment.tracking_ready",
       payload: {
         orderId: order.id,
@@ -763,7 +705,7 @@ export async function updatePipelineOrderStage(formData: FormData) {
 
     await dispatchWebhookEvent({
       companyId: order.companyId,
-      partnerProfileId: order.partnerProfileId ?? order.consultantProfile?.partnerProfileId,
+      partnerProfileId: order.partnerProfileId,
       eventType: "qualiphy.exam_invite_sent",
       payload: {
         orderId: order.id,

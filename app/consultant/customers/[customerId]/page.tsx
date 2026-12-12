@@ -1,3 +1,4 @@
+import { assignedScope } from "@/lib/orders/access";
 import { notFound } from "next/navigation";
 import { CustomerRecord } from "@/components/customers/customer-record";
 import { BackNavigator } from "@/components/layout/back-navigator";
@@ -18,9 +19,9 @@ export default async function ConsultantCustomerRecordPage({
     ? await prisma.customer.findFirst({
         where: {
           id: customerId,
-          consultantProfileId: user.consultantProfile.id
+          ...assignedScope(user)
         },
-        include: customerRecordInclude
+        include: { ...customerRecordInclude, orders: { ...customerRecordInclude.orders, where: assignedScope(user) } }
       })
     : null;
 
@@ -30,7 +31,7 @@ export default async function ConsultantCustomerRecordPage({
     <SidebarShell nav={consultantNav} eyebrow="Agent" title="Customer record">
       <div className="space-y-6">
         <BackNavigator />
-        <CustomerRecord customer={mapCustomerRecord(customer)} mode="consultant" />
+        <CustomerRecord customer={mapCustomerRecord(customer, true)} mode="consultant" />
       </div>
     </SidebarShell>
   );

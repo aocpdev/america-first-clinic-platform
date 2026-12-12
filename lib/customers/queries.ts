@@ -35,6 +35,7 @@ export const customerListInclude = {
   orders: {
     select: {
       id: true,
+      paymentStatus: true,
       totalCents: true,
       createdAt: true
     },
@@ -52,9 +53,10 @@ export function customerDisplayName(customer: { firstName: string | null; lastNa
   return personName(customer);
 }
 
-export function mapCustomerRecord(customer: CustomerRecordPayload) {
-  const partnerProfile = customer.partnerProfile ?? customer.consultantProfile?.partnerProfile ?? null;
-  const groupLeaderProfile = customer.groupLeaderProfile ?? customer.consultantProfile?.groupLeaderProfile ?? null;
+export function mapCustomerRecord(customer: CustomerRecordPayload, scoped = false) {
+  const paid = customer.orders.filter(order => order.paymentStatus === "CAPTURED");
+  const partnerProfile = customer.partnerProfile;
+  const groupLeaderProfile = customer.groupLeaderProfile;
 
   return {
     id: customer.id,
@@ -67,8 +69,8 @@ export function mapCustomerRecord(customer: CustomerRecordPayload) {
     pipelineStage: customer.pipelineStage,
     tags: customer.tags,
     notes: customer.notes,
-    lifetimeValueCents: customer.lifetimeValueCents,
-    lastPurchaseAt: customer.lastPurchaseAt,
+    lifetimeValueCents: scoped ? paid.reduce((total, order) => total + order.totalCents, 0) : customer.lifetimeValueCents,
+    lastPurchaseAt: scoped ? paid[0]?.createdAt ?? null : customer.lastPurchaseAt,
     consultantName: customer.consultantProfile ? personName(customer.consultantProfile.user) : null,
     leaderName: groupLeaderProfile?.displayName ?? (groupLeaderProfile ? personName(groupLeaderProfile.user) : null),
     partnerName: partnerProfile?.companyName ?? partnerProfile?.displayName ?? (partnerProfile ? personName(partnerProfile.user) : null),
@@ -77,11 +79,11 @@ export function mapCustomerRecord(customer: CustomerRecordPayload) {
   };
 }
 
-export function mapCustomerRows(customers: CustomerListPayload[]) {
+export function mapCustomerRows(customers: CustomerListPayload[], scoped = false) {
   return customers.map((customer) => {
-    const partnerProfile = customer.partnerProfile ?? customer.consultantProfile?.partnerProfile ?? null;
-    const groupLeaderProfile = customer.groupLeaderProfile ?? customer.consultantProfile?.groupLeaderProfile ?? null;
-    const orderTotalCents = customer.orders.reduce((sum, order) => sum + order.totalCents, 0);
+    const partnerProfile = customer.partnerProfile;
+    const groupLeaderProfile = customer.groupLeaderProfile;
+    const orderTotalCents = customer.orders.reduce((sum, order) => sum + (!scoped || order.paymentStatus === "CAPTURED" ? order.totalCents : 0), 0);
     const lastOrder = customer.orders[0] ?? null;
 
     return {
@@ -94,8 +96,8 @@ export function mapCustomerRows(customers: CustomerListPayload[]) {
       leaderName: groupLeaderProfile?.displayName ?? (groupLeaderProfile ? personName(groupLeaderProfile.user) : "No leader"),
       partnerName: partnerProfile?.companyName ?? partnerProfile?.displayName ?? (partnerProfile ? personName(partnerProfile.user) : "No partner"),
       ordersCount: customer.orders.length,
-      revenueCents: customer.lifetimeValueCents || orderTotalCents,
-      lastOrderAt: lastOrder?.createdAt ?? customer.lastPurchaseAt
+      revenueCents: scoped ? orderTotalCents : customer.lifetimeValueCents || orderTotalCents,
+      lastOrderAt: lastOrder?.createdAt ?? (scoped ? null : customer.lastPurchaseAt)
     };
   });
 }

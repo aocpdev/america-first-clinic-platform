@@ -1,0 +1,59 @@
+PASS B historical orders after reassignment { actual: 0, expected: 0 }
+PASS B historical splits after reassignment { actual: 0, expected: 0 }
+PASS A keeps the original order { actual: 1, expected: 1 }
+PASS captures after replay { actual: 1, expected: 1 }
+PASS stage after replay { actual: 'SHIPPED', expected: 'SHIPPED' }
+PASS commission after replay { actual: 'APPROVED', expected: 'APPROVED' }
+PASS paid orders across pages { actual: 502, expected: 502 }
+PASS revenue across pages in cents { actual: 60100, expected: 60100 }
+PASS dashboard stays bounded { actual: 12, expected: 12 }
+PASS CSV includes every sale { actual: 503, expected: 503 }
+PASS unconfigured partner has no report access { actual: 0, expected: 0 }
+PASS B dashboard after move { actual: 0, expected: 0 }
+PASS B cannot open A order by ID { actual: 0, expected: 0 }
+PASS missing profile cannot open A order { actual: 0, expected: 0 }
+PASS no cross-company order access { actual: 0, expected: 0 }
+PASS all splits including page boundaries { actual: 503, expected: 503 }
+PASS A earnings across pages { actual: 5610, expected: 5610 }
+PASS B still sees no historical sales { actual: 0, expected: 0 }
+PASS admin ledger requires company { actual: 0, expected: 0 }
+PASS report excludes rejected earnings { actual: 5600, expected: 5600 }
+PASS dashboard excludes rejected earnings { actual: 5600, expected: 5600 }
+PASS late failure cannot undo capture { actual: 'CAPTURED', expected: 'CAPTURED' }
+PASS one refund after three concurrent callbacks { actual: 1, expected: 1 }
+PASS partial refund preserves payment { actual: 'CAPTURED', expected: 'CAPTURED' }
+PASS partial refund preserves shipping { actual: 'SHIPPED', expected: 'SHIPPED' }
+PASS partial refund holds unpaid splits { actual: 1, expected: 1 }
+PASS only positive refund deltas { actual: 2, expected: 2 }
+PASS refund total { actual: 10000, expected: 10000 }
+PASS paid split retained for review { actual: 1, expected: 1 }
+PASS unpaid split rejected on full refund { actual: 1, expected: 1 }
+PASS capture replay cannot reopen refunded order { actual: 'REFUNDED', expected: 'REFUNDED' }
+PASS fully refunded sale removed from paid revenue { actual: 50100, expected: 50100 }
+PASS invalid or unpaid sessions cannot capture { actual: 0, expected: 0 }
+PASS B cannot impersonate an agent with A history { actual: false, expected: false }
+PASS one receipt and one payment delivery { actual: 2, expected: 2 }
+PASS distinct persistent delivery IDs { actual: 2, expected: 2 }
+PASS no webhook to B { actual: 0, expected: 0 }
+PASS concurrent checkout and intent use one capture { actual: 1, expected: 1 }
+PASS lifetime value increases once { actual: 10000, expected: 10000 }
+PASS no notification to new partner { actual: 0, expected: 0 }
+PASS one notification per order to original partner { actual: 2, expected: 2 }
+PASS reject unverified consultation { actual: 403, expected: 403 }
+PASS reject wrong exam { actual: 403, expected: 403 }
+PASS reject wrong environment { actual: 403, expected: 403 }
+PASS accept matching exam { actual: 'APPROVAL', expected: 'APPROVAL' }
+PASS duplicate consultation ignored { actual: 'duplicate', expected: 'duplicate' }
+PASS one consultation activity { actual: 1, expected: 1 }
+PASS late consultation cannot regress shipment { actual: 'inactive_or_late', expected: 'inactive_or_late' }
+PASS single 10 percent transfer on 4000 cent margin { actual: '400', expected: '400' }
+PASS partial then full fee reversal { actual: 400, expected: 400 }
+PASS one transfer key and two reversal keys { actual: 3, expected: 3 }
+PASS no real payouts { actual: 0, expected: 0 }
+ℹ tests 122
+ℹ pass 122
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+server stopped

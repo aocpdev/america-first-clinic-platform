@@ -90,13 +90,8 @@ export function orderRecipientUserIds(order: {
 }) {
   return [
     order.consultantProfile?.userId,
-    order.consultantProfile?.groupLeaderProfile?.userId,
     order.groupLeaderProfile?.userId,
-    order.consultantProfile?.managerProfile?.userId,
-    order.consultantProfile?.groupLeaderProfile?.managerProfile?.userId,
-    order.groupLeaderProfile?.managerProfile?.userId,
     order.managerProfile?.userId,
-    order.consultantProfile?.partnerProfile?.userId,
     order.partnerProfile?.userId
   ].filter(Boolean) as string[];
 }

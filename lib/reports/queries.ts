@@ -17,36 +17,21 @@ export type ReportInput = {
   dateRange?: DashboardDateRange;
 };
 
-const reportOrderInclude = {
-  customer: true,
-  partnerProfile: { include: { user: true } },
-  managerProfile: { include: { user: true, partnerProfile: { include: { user: true } } } },
-  groupLeaderProfile: {
-    include: {
-      user: true,
-      partnerProfile: { include: { user: true } },
-      managerProfile: { include: { user: true, partnerProfile: { include: { user: true } } } }
-    }
-  },
-  consultantProfile: {
-    include: {
-      user: true,
-      partnerProfile: { include: { user: true } },
-      managerProfile: { include: { user: true, partnerProfile: { include: { user: true } } } },
-      groupLeaderProfile: {
-        include: {
-          user: true,
-          partnerProfile: { include: { user: true } },
-          managerProfile: { include: { user: true, partnerProfile: { include: { user: true } } } }
-        }
-      }
-    }
-  },
-  items: { include: { product: { select: { title: true, sku: true } } } },
-  commissionSplits: true
-} satisfies Prisma.OrderInclude;
+const person = { select: { firstName: true, lastName: true, email: true } } as const;
+const reportOrderSelect = {
+  id: true, createdAt: true, totalCents: true, agencyFeeCents: true, grossMarginCents: true, referralMetadata: true,
+  partnerProfileId: true, managerProfileId: true, groupLeaderProfileId: true, consultantProfileId: true,
+  customer: person,
+  partnerProfile: { select: { user: person } },
+  managerProfile: { select: { id: true, displayName: true, user: person } },
+  groupLeaderProfile: { select: { id: true, displayName: true, user: person } },
+  consultantProfile: { select: { id: true, user: person } },
+  items: { select: { productId: true, quantity: true, totalCents: true, product: { select: { title: true, sku: true } } } },
+  commissionSplits: { where: { status: { not: "REJECTED" } }, select: { participantRole: true, amountCents: true, partnerProfileId: true, managerProfileId: true,
+    groupLeaderProfileId: true, consultantProfileId: true } }
+} satisfies Prisma.OrderSelect;
 
-type ReportOrder = Prisma.OrderGetPayload<{ include: typeof reportOrderInclude }>;
+type ReportOrder = Prisma.OrderGetPayload<{ select: typeof reportOrderSelect }>;
 
 function createdAtFilter(dateRange?: DashboardDateRange): Prisma.DateTimeFilter | undefined {
   if (!dateRange?.from && !dateRange?.to) return undefined;
@@ -65,45 +50,29 @@ function paidOrderWhere(companyId: string, dateRange?: DashboardDateRange): Pris
 }
 
 function reportOrderWhere(input: ReportInput): Prisma.OrderWhereInput {
-  if (input.role === "consultant" && input.consultantProfileId) {
-    return { ...paidOrderWhere(input.companyId, input.dateRange), consultantProfileId: input.consultantProfileId };
+  const paid = paidOrderWhere(input.companyId, input.dateRange);
+  if (input.companyId) {
+    if (input.role === "admin") return paid;
+    if (input.role === "consultant" && input.consultantProfileId) return { ...paid, consultantProfileId: input.consultantProfileId };
+    if (input.role === "group_leader" && input.groupLeaderProfileId) return { ...paid, groupLeaderProfileId: input.groupLeaderProfileId };
+    if (input.role === "manager" && input.managerProfileId) return { ...paid, managerProfileId: input.managerProfileId };
+    if (input.role === "partner" && input.partnerProfileId) return { ...paid, partnerProfileId: input.partnerProfileId };
   }
+  return { id: { in: [] } };
+}
 
-  if (input.role === "group_leader" && input.groupLeaderProfileId) {
-    return {
-      ...paidOrderWhere(input.companyId, input.dateRange),
-      OR: [
-        { groupLeaderProfileId: input.groupLeaderProfileId },
-        { consultantProfile: { groupLeaderProfileId: input.groupLeaderProfileId } }
-      ]
-    };
+async function* reportOrders(where: Prisma.OrderWhereInput) {
+  let cursor: string | undefined;
+  const size = 250;
+  for (;;) {
+    const rows: ReportOrder[] = await prisma.order.findMany({
+      where, select: reportOrderSelect, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: size, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+    });
+    yield* rows;
+    if (rows.length < size) return;
+    cursor = rows[rows.length - 1].id;
   }
-
-  if (input.role === "manager" && input.managerProfileId) {
-    return {
-      ...paidOrderWhere(input.companyId, input.dateRange),
-      OR: [
-        { managerProfileId: input.managerProfileId },
-        { groupLeaderProfile: { managerProfileId: input.managerProfileId } },
-        { consultantProfile: { managerProfileId: input.managerProfileId } },
-        { consultantProfile: { groupLeaderProfile: { managerProfileId: input.managerProfileId } } }
-      ]
-    };
-  }
-
-  if (input.role === "partner" && input.partnerProfileId) {
-    return {
-      ...paidOrderWhere(input.companyId, input.dateRange),
-      OR: [
-        { partnerProfileId: input.partnerProfileId },
-        { managerProfile: { partnerProfileId: input.partnerProfileId } },
-        { groupLeaderProfile: { partnerProfileId: input.partnerProfileId } },
-        { consultantProfile: { partnerProfileId: input.partnerProfileId } }
-      ]
-    };
-  }
-
-  return paidOrderWhere(input.companyId, input.dateRange);
 }
 
 function personName(person: { firstName: string | null; lastName: string | null; email?: string | null }) {
@@ -151,13 +120,13 @@ function splitForRole(order: ReportOrder, input: ReportInput) {
 }
 
 function managerForOrder(order: ReportOrder) {
-  const profile = order.managerProfile ?? order.groupLeaderProfile?.managerProfile ?? order.consultantProfile?.managerProfile ?? order.consultantProfile?.groupLeaderProfile?.managerProfile ?? null;
+  const profile = order.managerProfile;
   if (!profile) return null;
   return { id: profile.id, name: profile.displayName || personName(profile.user), role: "Manager" };
 }
 
 function leaderForOrder(order: ReportOrder) {
-  const profile = order.groupLeaderProfile ?? order.consultantProfile?.groupLeaderProfile ?? null;
+  const profile = order.groupLeaderProfile;
   if (!profile) return null;
   return { id: profile.id, name: profile.displayName || personName(profile.user), role: "Leader" };
 }
@@ -264,33 +233,41 @@ function agentParticipantRole(role: string): CommissionParticipantRole | null {
 }
 
 function partnerForOrder(order: ReportOrder) {
-  const profile =
-    order.partnerProfile ??
-    order.managerProfile?.partnerProfile ??
-    order.groupLeaderProfile?.partnerProfile ??
-    order.groupLeaderProfile?.managerProfile?.partnerProfile ??
-    order.consultantProfile?.partnerProfile ??
-    order.consultantProfile?.managerProfile?.partnerProfile ??
-    order.consultantProfile?.groupLeaderProfile?.partnerProfile ??
-    order.consultantProfile?.groupLeaderProfile?.managerProfile?.partnerProfile ??
-    null;
-
-  return profile ? personName(profile.user) : "No partner";
+  return order.partnerProfile ? personName(order.partnerProfile.user) : "No partner";
 }
 
-export async function getReportData(input: ReportInput) {
-  const orders = await prisma.order.findMany({
-    where: reportOrderWhere(input),
-    include: reportOrderInclude,
-    orderBy: { createdAt: "desc" },
-    take: 500
-  });
+function reportRow(order: ReportOrder, input: ReportInput) {
+  const agent = originator(order);
+  const agentRole = agentParticipantRole(agent.role);
+  const partnerAmountCents = splitAmount(order, "PARTNER");
+  const managerAmountCents = splitAmount(order, "MANAGER");
+  const leaderAmountCents = splitAmount(order, "GROUP_LEADER");
+  const consultantAmountCents = splitAmount(order, "CONSULTANT");
+  return {
+    id: order.id,
+    createdAt: order.createdAt,
+    customerName: personName(order.customer),
+    customerEmail: order.customer.email,
+    agentName: agent.name,
+    agentRole: agent.role,
+    partnerName: partnerForOrder(order),
+    totalCents: order.totalCents,
+    agencyFeeCents: input.role === "admin" ? order.agencyFeeCents : 0,
+    earningsCents: splitForRole(order, input),
+    agentCommissionCents: agentRole ? splitAmount(order, agentRole) : 0,
+    partnerOverrideCents: agentRole === "PARTNER" ? 0 : partnerAmountCents,
+    managerOverrideCents: agentRole === "MANAGER" ? 0 : managerAmountCents,
+    leaderOverrideCents: agentRole === "GROUP_LEADER" ? 0 : leaderAmountCents,
+    totalPayoutCents: partnerAmountCents + managerAmountCents + leaderAmountCents + consultantAmountCents,
+    products: order.items.map((item) => `${item.quantity}x ${item.product.title}`).join(", ")
+  };
+}
 
-  const totalRevenueCents = orders.reduce((sum, order) => sum + order.totalCents, 0);
-  const totalEarningsCents = orders.reduce((sum, order) => sum + splitForRole(order, input), 0);
-  const totalAgencyFeeCents = input.role === "admin" ? orders.reduce((sum, order) => sum + order.agencyFeeCents, 0) : 0;
-  const directRevenueCents = orders.filter((order) => directOrder(order, input)).reduce((sum, order) => sum + order.totalCents, 0);
-  const directEarningsCents = orders.filter((order) => directOrder(order, input)).reduce((sum, order) => sum + splitForRole(order, input), 0);
+export async function getReportData(input: ReportInput, exportAllOrders = false) {
+  const orderRows: ReturnType<typeof reportRow>[] = [];
+  let paidOrderCount = 0;
+  let totalRevenueCents = 0, totalEarningsCents = 0, totalAgencyFeeCents = 0;
+  let directRevenueCents = 0, directEarningsCents = 0;
 
   const productMap = new Map<string, { title: string; sku: string; quantity: number; revenueCents: number }>();
   const teamMap = new Map<string, TeamReportRow>();
@@ -299,8 +276,17 @@ export async function getReportData(input: ReportInput) {
   const agentMap = new Map<string, PerformanceAccumulator>();
   const bucketMap = new Map(recentMonthBuckets().map((bucket) => [bucket.key, bucket]));
 
-  for (const order of orders) {
+  for await (const order of reportOrders(reportOrderWhere(input))) {
     const orderEarningsCents = splitForRole(order, input);
+    paidOrderCount++;
+    totalRevenueCents += order.totalCents;
+    totalEarningsCents += orderEarningsCents;
+    if (input.role === "admin") totalAgencyFeeCents += order.agencyFeeCents;
+    if (directOrder(order, input)) {
+      directRevenueCents += order.totalCents;
+      directEarningsCents += orderEarningsCents;
+    }
+    if (exportAllOrders || orderRows.length < 12) orderRows.push(reportRow(order, input));
     const bucket = bucketMap.get(monthKey(order.createdAt));
     if (bucket) {
       bucket.revenue += order.totalCents / 100;
@@ -314,7 +300,7 @@ export async function getReportData(input: ReportInput) {
     const managerAmountCents = splitAmount(order, "MANAGER");
     const leaderAmountCents = splitAmount(order, "GROUP_LEADER");
     const agentCommissionCents = agentRole ? splitAmount(order, agentRole) : 0;
-    const teamKey = `${partnerName}:${agent.role}:${agent.name}`;
+    const teamKey = [order.partnerProfileId, agent.role, order.consultantProfileId ?? order.groupLeaderProfileId ?? order.managerProfileId].join(":");
     const teamCurrent = teamMap.get(teamKey) ?? {
       ...agent,
       partnerName,
@@ -354,32 +340,6 @@ export async function getReportData(input: ReportInput) {
   const managerRows = performanceRows(managerMap);
   const leaderRows = performanceRows(leaderMap);
   const agentRows = performanceRows(agentMap);
-  const orderRows = orders.map((order) => {
-    const agent = originator(order);
-    const agentRole = agentParticipantRole(agent.role);
-    const partnerAmountCents = splitAmount(order, "PARTNER");
-    const managerAmountCents = splitAmount(order, "MANAGER");
-    const leaderAmountCents = splitAmount(order, "GROUP_LEADER");
-    const consultantAmountCents = splitAmount(order, "CONSULTANT");
-    return {
-      id: order.id,
-      createdAt: order.createdAt,
-      customerName: personName(order.customer),
-      customerEmail: order.customer.email,
-      agentName: agent.name,
-      agentRole: agent.role,
-      partnerName: partnerForOrder(order),
-      totalCents: order.totalCents,
-      agencyFeeCents: input.role === "admin" ? order.agencyFeeCents : 0,
-      earningsCents: splitForRole(order, input),
-      agentCommissionCents: agentRole ? splitAmount(order, agentRole) : 0,
-      partnerOverrideCents: agentRole === "PARTNER" ? 0 : partnerAmountCents,
-      managerOverrideCents: agentRole === "MANAGER" ? 0 : managerAmountCents,
-      leaderOverrideCents: agentRole === "GROUP_LEADER" ? 0 : leaderAmountCents,
-      totalPayoutCents: partnerAmountCents + managerAmountCents + leaderAmountCents + consultantAmountCents,
-      products: order.items.map((item) => `${item.quantity}x ${item.product.title}`).join(", ")
-    };
-  });
 
   return {
     totalRevenueCents,
@@ -387,8 +347,8 @@ export async function getReportData(input: ReportInput) {
     totalAgencyFeeCents,
     directRevenueCents,
     directEarningsCents,
-    paidOrderCount: orders.length,
-    averageOrderCents: orders.length ? Math.round(totalRevenueCents / orders.length) : 0,
+    paidOrderCount,
+    averageOrderCents: paidOrderCount ? Math.round(totalRevenueCents / paidOrderCount) : 0,
     chartData: Array.from(bucketMap.values()),
     topProducts: productRows.slice(0, 8),
     teamRows,
@@ -403,7 +363,7 @@ export async function getReportData(input: ReportInput) {
 }
 
 export async function getReportCsv(input: ReportInput, type: ReportExportType) {
-  const report = await getReportData(input);
+  const report = await getReportData(input, type === "sales");
   const partnerPayoutLabel = input.role === "partner" ? "Partner Commission" : "Partner Override";
   const showAgencyFee = input.role === "admin";
 

@@ -77,7 +77,8 @@ function orderOriginator(order: OrderListRecord) {
   return order.consultantProfile?.user ?? order.groupLeaderProfile?.user ?? order.managerProfile?.user ?? order.partnerProfile?.user ?? null;
 }
 
-export default async function AdminPipelinePage() {
+export default async function AdminPipelinePage({ searchParams }: { searchParams: Promise<{ stage?: string }> }) {
+  const query = await searchParams;
   const user = await requireRole("COMPANY_ADMIN");
 
   if (!user.companyId) {
@@ -100,6 +101,19 @@ export default async function AdminPipelinePage() {
 
   return (
     <SidebarShell nav={adminNav} eyebrow="Go Virtual Health" title="Pipeline">
+      {query?.stage === "refund_review_required" && (
+        <div role="alert" className="mb-4 rounded-2xl bg-amber-50 p-4 text-amber-950">
+          Order update blocked. Review the payment, refund history and shipment before continuing.
+        </div>
+      )}
+      {query?.stage === "tracking_required" && (
+        <div role="alert" className="mb-4 rounded-2xl bg-amber-50 p-4 text-amber-950">Enter a tracking code before marking this order shipped.</div>
+      )}
+      {query?.stage === "qualiphy_send_failed" && (
+        <div role="alert" className="mb-4 rounded-2xl bg-amber-50 p-4 text-amber-950">
+          Exam invitation could not be confirmed. Check the selected account and invitation history before retrying.
+        </div>
+      )}
       <CustomerPipelineBoard
         customers={orders.map((order) => {
           const ownerUser = orderOriginator(order);
