@@ -1325,6 +1325,7 @@ model OnboardingStep {
 
 // No row is the legacy portal. A draft never enrolls an existing partner.
 model PartnerSettings {
+  branding StoreBrand?
   partnerProfileId String @id @db.Uuid
   partner PartnerProfile @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
   companyId String @db.Uuid
@@ -1395,5 +1396,19 @@ model StoreConsultation {
   tracking String?
   carrier String?
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model StoreBrand {
+  partnerProfileId String @id @db.Uuid
+  settings PartnerSettings @relation(fields: [partnerProfileId], references: [partnerProfileId], onDelete: Restrict)
+  revision Int @default(1)
+  logo String?
+  primaryColor String?
+  surfaceColor String?
+  hostname String?
+  challenge String?
+  attached Boolean @default(false)
+  verifiedHost String? @unique
   updatedAt DateTime @updatedAt
 }

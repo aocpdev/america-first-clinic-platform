@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { brandedStores, storeHost, storePathPattern, RX_STORE } from "./lib/partners/store-host";
 import { rxDestination } from "./lib/products/rx-routing";
 
 const PORTAL_HOST = "portal.govirtualhealth.com";
@@ -14,6 +15,7 @@ function startsWithAny(pathname: string, prefixes: string[]) {
 function withHost(request: NextRequest, host: string) {
   const url = request.nextUrl.clone();
   url.hostname = host;
+  url.port = "";
   url.protocol = "https:";
   return url;
 }
@@ -21,6 +23,24 @@ function withHost(request: NextRequest, host: string) {
 export function middleware(request: NextRequest) {
   const host = request.headers.get("host")?.split(":")[0].toLowerCase();
   const pathname = request.nextUrl.pathname;
+  if (host && brandedStores()) {
+    const kind = storeHost(host);
+    if (storePathPattern.test(pathname)) {
+      if (kind === "internal") {
+        if (request.method !== "GET" && request.method !== "HEAD")
+          return new NextResponse(null, { status: 403 });
+        return NextResponse.redirect(withHost(request, RX_STORE), 307);
+      }
+      return NextResponse.next();
+    }
+    if (kind === "rx" && ["/terms-of-service", "/privacy-policy"].includes(pathname))
+      return NextResponse.next();
+    if (kind === "brand") {
+      if (pathname === "/") return NextResponse.next();
+      if (["/terms-of-service", "/privacy-policy"].includes(pathname)) return NextResponse.next();
+      return new NextResponse(null, { status: 404 });
+    }
+  }
   const destination = rxDestination(host, pathname, process.env.RX_STOREFRONT_ENABLED === "true");
   if (destination) {
     if (destination === pathname) return NextResponse.next();

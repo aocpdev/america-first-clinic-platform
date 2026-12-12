@@ -1,3 +1,4 @@
+import { storeRequest } from "@/lib/partners/store-request";
 import { notFound } from "next/navigation";
 import { publicStore } from "@/lib/partners/store";
 import { consultationMode } from "@/lib/qualiphy/store-mode";
@@ -21,8 +22,11 @@ export async function StorePage({
     order?: string;
   };
 }) {
+  const scope = await storeRequest(code);
+  if (!scope) notFound();
   const store = await publicStore(code);
   if (!store) notFound();
+  store.custom = scope.custom;
   if ((query.lang === "en" || query.lang === "es") && store.languages.includes(query.lang))
     store.language = query.lang;
   const enabled = accountsEnabled();

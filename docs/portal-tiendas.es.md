@@ -30,3 +30,5 @@ La vista pública requiere PORTAL_PARTNER_CATALOG y PORTAL_STOREFRONTS, apagados
 - Completar la recuperación de cuentas y de checkout abandonado o interrumpido. Revisar sesiones abiertas y reservas de cupón, evitar duplicados entre pestañas, añadir controles de abuso, conciliación y revisión de autorreferidos.
 - Completar el inicio de consulta y los estados de Qualiphy con datos sintéticos, cancelación y reembolso auditables, aprobación tras envío y seguimiento. Revisar los textos, traducciones y condiciones de la marca antes de su uso público.
 - Ensayar migración, respaldo y restauración en un entorno independiente. Revisar la carga del índice parcial sobre Order y desplegar en etapas. La publicación de pagos reales requiere una fase separada. Conservar tablas y registros si se revierte la interfaz.
+
+La [fase de marca y dominios](portal-marca.es.md) traslada las nuevas direcciones públicas a RX o al subdominio verificado del partner. El portal sigue administrando los datos.

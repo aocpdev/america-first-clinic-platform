@@ -192,7 +192,7 @@ export function Shop({
       setBusy(false);
     }
   }
-  const accountUrl = storePath(s.code, lang) + "&account=1";
+  const accountUrl = storePath(s.code, lang, s.custom) + "&account=1";
   const myOrders = t("My orders", "Mis pedidos");
   const label = t("Shopping bag", "Carrito");
   const add = t("Add to bag", "Añadir al carrito");
@@ -218,15 +218,32 @@ export function Shop({
   );
   return (
     <main
+      data-storefront=""
       className={styles.shop}
       lang={lang}
-      style={{ "--accent-store": s.accent || "#214f40" } as CSSProperties}
+      style={
+        {
+          "--brand-action": s.primary ?? undefined,
+          "--brand-surface": s.surface ?? undefined,
+          "--accent-store": s.accent || "#214f40",
+        } as CSSProperties
+      }
     >
       <header>
         <div className={styles.wrap}>
-          <a href="#home" className={styles.brand}>
-            <Leaf size={24} />
-            {s.brand}
+          <a href="#home" aria-label={s.brand} className={styles.brand}>
+            {s.logo ? (
+              <img
+                alt={s.brand}
+                src={s.logo}
+                style={{ height: 42, width: "auto", maxWidth: "min(39vw,170px)", objectFit: "contain" }}
+              />
+            ) : (
+              <>
+                <Leaf size={24} />
+                {s.brand}
+              </>
+            )}
           </a>
           <nav>
             <a href="#collection">{t("Shop", "Tienda")}</a>

@@ -265,7 +265,7 @@ function consultantNode(
     commissionCents: earnedByRole(orders, "CONSULTANT", consultant.id),
     salesCount: salesCount(orders, (order) => consultantOwnsOrder(consultant.id, order)),
     showCommissionSetup: !visibility.hideCommissionSetup,
-    subtitle: `Referral /c/${consultant.referralSlug}`,
+    subtitle: `Referral rx.govirtualhealth.com/c/${consultant.referralSlug}`,
     notes: [`Referral code: ${consultant.referralCode}`]
   };
 }

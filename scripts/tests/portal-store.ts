@@ -1,3 +1,4 @@
+import { brandChecks } from "./portal-branding";
 import { visitChecks } from "./portal-qualiphy";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -48,6 +49,7 @@ export async function storeChecks(userId: string, companyId: string, productId: 
   console.log(
     "PASS branded store, permanent link and legacy agent links, active role and public field isolation",
   );
+  await brandChecks(userId, companyId, code);
   const data = {
     code,
     requestId: randomUUID(),

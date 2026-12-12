@@ -40,8 +40,10 @@
     "react-dom": "^19.0.0",
     "recharts": "^2.13.3",
     "resend": "^4.0.1",
+    "sharp": "^0.34.5",
     "stripe": "^18.5.0",
     "tailwind-merge": "^2.5.5",
+    "tldts": "^7.6.8",
     "zod": "^3.23.8"
   },
   "devDependencies": {

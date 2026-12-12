@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { portalBaseUrl } from "@/lib/urls";
+import { shopOrigin } from "./store-brand";
+import { storeAddress } from "./store-host";
 import { stripeRuntimeConfig } from "@/lib/payments/stripe-config";
 import { StripeProvider } from "@/lib/payments/providers/stripe-provider";
 import { normalizeDiscountCode } from "@/lib/discounts/calculations";
@@ -209,13 +210,16 @@ export async function reserveStoreOrder(input: unknown, identity: Identity, proo
 }
 
 // Only the new public checkout uses this path. Never return a receipt URL in lieu of Stripe.
-export async function startStoreCheckout(input: unknown, identity: Identity, proof?: string) {
+export async function startStoreCheckout(
+  input: unknown,
+  identity: Identity,
+  proof?: string,
+  scope = { origin: shopOrigin(), custom: false },
+) {
   const data = checkout.parse(input);
   const lang = z.object({ lang: z.enum(["en", "es"]).optional() }).parse(input).lang;
   const { order, email, code } = await reserveStoreOrder(data, identity, proof);
-  const base = portalBaseUrl();
-  const referrer =
-    base + (code.startsWith("@") ? "/store/" + code.slice(1) : "/c/" + encodeURIComponent(code));
+  const referrer = storeAddress(scope.origin, code, scope.custom);
   const result = await new StripeProvider().createCheckoutSession({
     orderId: order.id,
     companyId: order.companyId,

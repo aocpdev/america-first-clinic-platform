@@ -528,7 +528,7 @@ export default async function AdminConsultantsPage({
                           </td>
                           <td className="px-5 py-4 text-slate-600">{profile.groupLeaderProfile?.displayName ?? "Direct partner"}</td>
                           <td className="px-5 py-4 text-slate-600">{profile.managerProfile?.displayName ?? "No manager"}</td>
-                          <td className="px-5 py-4 font-semibold text-clinic-navy">/c/{profile.referralSlug}</td>
+                          <td className="px-5 py-4 font-semibold text-clinic-navy">rx.govirtualhealth.com/c/{profile.referralSlug}</td>
                           <td className="px-5 py-4">{percentLabel(profile.commissionBps)} of partner pool</td>
                           <td className="px-5 py-4 text-right">
                             <div className="flex justify-end gap-2">

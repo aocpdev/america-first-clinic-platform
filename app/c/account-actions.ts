@@ -1,4 +1,5 @@
 "use server";
+import { storeRequest } from "@/lib/partners/store-request";
 import { openVisit } from "@/lib/qualiphy/store-consultation";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -17,7 +18,8 @@ export async function accountLogin(
   form: FormData,
 ): Promise<{ sent?: string; failed?: boolean }> {
   const email = z.string().trim().toLowerCase().email().max(254).safeParse(form.get("email"));
-  if (!accountsEnabled() || !email.success) return { failed: true };
+  const scope = await storeRequest(code);
+  if (!accountsEnabled() || !email.success || !scope) return { failed: true };
   const token = form.get("token");
   const sent = email.data;
   const fail = { sent, failed: true };
@@ -62,12 +64,14 @@ export async function accountLogin(
   }
   const order = z.string().uuid().safeParse(orderId);
   redirect(
-    storePath(code, lang) + (bag ? "&bag=1" : "&account=1" + (order.success ? "&order=" + order.data : "")),
+    storePath(code, lang, scope.custom) +
+      (bag ? "&bag=1" : "&account=1" + (order.success ? "&order=" + order.data : "")),
   );
 }
 
 export async function accountLogout(code: string, lang: string) {
-  if (!accountsEnabled()) return;
+  const scope = await storeRequest(code);
+  if (!accountsEnabled() || !scope) return;
   const client = await createStoreAuth();
   try {
     await client.auth.signOut({ scope: "local" });
@@ -76,11 +80,17 @@ export async function accountLogout(code: string, lang: string) {
     for (const { name } of jar.getAll()) if (/^gvh-store-session(\.\d+)?$/.test(name)) jar.delete(name);
     jar.delete("gvh-store-guest");
   }
-  redirect(storePath(code, lang));
+  redirect(storePath(code, lang, scope.custom));
 }
 
 export async function startVisit(code: string, id: string, demo: boolean) {
-  if (!accountsEnabled() || typeof code !== "string" || typeof demo !== "boolean") return null;
+  if (
+    !accountsEnabled() ||
+    typeof code !== "string" ||
+    typeof demo !== "boolean" ||
+    !(await storeRequest(code))
+  )
+    return null;
   const client = await createStoreAuth();
   const {
     data: { user },

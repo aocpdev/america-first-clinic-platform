@@ -33,6 +33,7 @@ node_modules/.bin/prisma db push --schema "$base/schema.prisma" --skip-generate
 psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f prisma/migrations/20261212121000_partner_catalog/migration.sql
 psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f prisma/migrations/20261212161000_portal_store_links/migration.sql
 psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f prisma/migrations/20261212165408_portal_store_consultations/migration.sql
+psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f prisma/migrations/20261212171051_portal_store_branding/migration.sql
 PGPASSWORD="$password" psql -X -q -U portal_fixture -h 127.0.0.1 -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f scripts/tests/rx-settlement-local.sql
 psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f scripts/tests/rx-acquisition-prototype.sql
 export NODE_OPTIONS="--require=./scripts/tests/portal-offline.cjs"

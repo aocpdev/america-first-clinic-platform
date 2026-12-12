@@ -1,3 +1,4 @@
+import {storefrontUrl} from "@/lib/partners/store-brand";
 import {shareLink} from "@/lib/partners/store";
 import {StoreLink} from "@/components/commissions/store-link";
 import { partnerCatalog, menuProducts } from "@/lib/partners/catalog";
@@ -115,10 +116,11 @@ export default async function PartnerProductsPage() {
     };
   });
 
+  const shop=user.role==="PARTNER"&&catalog?await storefrontUrl(prisma,catalog.partnerProfileId,"@"+catalog.slug):null;
   const link=await shareLink(user.id,companyId);
   return (
     <SidebarShell nav={nav} eyebrow={isGroupLeader ? "Group leader" : "Partner"} title="Products">
-      {link && user.role==="PARTNER" && catalog && <a href={"/store/"+catalog.slug} className="mb-3 inline-flex break-all font-semibold text-clinic-navy">Open branded shop · /store/{catalog.slug} ↗</a>}
+      {link && shop && <a href={shop} className="mb-3 inline-flex break-all font-semibold text-clinic-navy">Open branded shop · {shop} ↗</a>}
       {link && <StoreLink {...link}/>}
       <PartnerProductsClient products={productViews} revenueCents={revenueCents} unitsSold={unitsSold} />
     </SidebarShell>

@@ -61,6 +61,7 @@ function getTeamSection(section: string | undefined, roleMode: "partner" | "mana
   return sections.some((item) => item.id === section) ? (section as TeamSection) : "hierarchy";
 }
 
+import {brandFor,shopOrigin} from "@/lib/partners/store-brand";
 export default async function PartnerConsultantsPage({
   searchParams
 }: {
@@ -107,6 +108,8 @@ export default async function PartnerConsultantsPage({
     }
   });
   const effectivePartnerProfileId = partnerProfile?.id ?? managerProfile?.partnerProfileId ?? groupLeaderProfile?.partnerProfileId ?? null;
+  const domain=effectivePartnerProfileId && (await brandFor(prisma,effectivePartnerProfileId))?.verifiedHost;
+  const storeOrigin=domain?"https://"+domain:shopOrigin();
   const managerLeaderIds = managerProfile
     ? (
         await prisma.groupLeaderProfile.findMany({
@@ -739,7 +742,7 @@ export default async function PartnerConsultantsPage({
                     </td>
                     <td className="px-5 py-4 text-slate-600">{profile.groupLeaderProfile?.displayName ?? "Direct partner"}</td>
                     <td className="px-5 py-4 text-slate-600">{profile.managerProfile?.displayName ?? profile.groupLeaderProfile?.managerProfile?.displayName ?? "Direct partner"}</td>
-                    <td className="px-5 py-4 font-semibold text-clinic-navy">/c/{profile.referralSlug}</td>
+                    <td className="px-5 py-4 font-semibold text-clinic-navy">{storeOrigin}/c/{profile.referralSlug}</td>
                     {partnerProfile ? <td className="px-5 py-4">{percentLabel(profile.commissionBps)} of partner pool</td> : null}
                     {partnerProfile ? (
                       <td className="px-5 py-4 text-right">

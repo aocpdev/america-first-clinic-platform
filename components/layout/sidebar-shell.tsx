@@ -1,4 +1,5 @@
 import { stopImpersonation } from "@/app/(auth)/actions";
+import { myBrand } from "@/lib/partners/store-brand";
 import { ClinicLogo } from "@/components/layout/logo";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { NotificationMenu } from "@/components/layout/notification-menu";
@@ -46,6 +47,11 @@ export async function SidebarShell({
     nav = [...nav];
     nav.splice(nav.findIndex(item => item.href === "/admin/products") + 1, 0, { href: "/admin/partner-catalog", label: "Partner pricing" });
   }
+  const theme = user?.role === "PARTNER" && nav.some(item=>item.href==="/partner/products") ? await myBrand(user.id) : null;
+  if(theme){
+    nav=[...nav];
+    nav.splice(nav.findIndex(item=>item.href==="/partner/products")+1,0,{href:"/partner/branding",label:"Branding"});
+  }
   const activeName = user ? [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.email : "";
   const realName = realUser ? [realUser.firstName, realUser.lastName].filter(Boolean).join(" ").trim() || realUser.email : "";
   const impersonationTargets = realUser
@@ -66,10 +72,10 @@ export async function SidebarShell({
   const needsPayoutSetup = payoutSetup && payoutSetup.status !== "READY";
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-clinic-mist">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-border bg-white lg:block">
+    <div className="min-h-screen overflow-x-clip bg-clinic-mist" style={theme?.branding?.primaryColor?{"--partner-action":theme.branding.primaryColor,backgroundColor:theme.branding.surfaceColor} as React.CSSProperties:undefined}>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 overflow-y-auto border-r border-border bg-white lg:block">
         <div className="flex h-20 items-center border-b border-border px-6">
-          <ClinicLogo />
+          {theme?.branding?.logo?<img src={theme.branding.logo} alt={theme.brandName} className="max-h-14 max-w-full object-contain"/>:<ClinicLogo />}
         </div>
         <SidebarNav nav={nav} />
       </aside>
@@ -91,6 +97,7 @@ export async function SidebarShell({
         <header className="sticky top-0 z-30 border-b border-border bg-white/88 backdrop-blur-xl">
           <div className="flex min-h-16 min-w-0 items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:min-h-20 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
+              {theme?.branding?.logo&&<img src={theme.branding.logo} alt={theme.brandName} className="max-h-8 max-w-16 object-contain lg:hidden"/>}
               <h1 className="truncate text-xl font-semibold text-clinic-ink sm:text-2xl">{title}</h1>
             </div>
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { portalBaseUrl } from "@/lib/urls";
+import { brandFor, storefrontUrl } from "./store-brand";
 import { catalogEnabled, menuProducts, partnerCatalog, CatalogError } from "./catalog";
 
 export const storesEnabled = () => catalogEnabled() && process.env.PORTAL_STOREFRONTS === "true";
@@ -99,13 +99,10 @@ export async function shareLink(userId: string, companyId: string) {
         create: { userId, companyId, code: "gv_" + randomBytes(16).toString("hex") },
       }));
     if (link.companyId !== companyId) return null;
-    const base = new URL(portalBaseUrl());
-    if (
-      !["localhost", "127.0.0.1"].includes(base.hostname) &&
-      base.origin !== "https://portal.govirtualhealth.com"
-    )
-      return null;
-    return { url: base.origin + "/c/" + link.code, brand: ref.settings.brandName };
+    return {
+      url: await storefrontUrl(tx, ref.owner.partnerProfileId, link.code),
+      brand: ref.settings.brandName,
+    };
   });
 }
 
@@ -146,6 +143,7 @@ export async function publicStore(code: string) {
   const ref = await resolveStore(prisma, code);
   if (!ref) return null;
   const { settings, name } = ref;
+  const brand = await brandFor(prisma, settings.partnerProfileId);
   const products = await prisma.product.findMany({
     where: {
       companyId: settings.companyId,
@@ -180,7 +178,11 @@ export async function publicStore(code: string) {
     code,
     name,
     brand: settings.brandName,
-    accent: settings.accent,
+    custom: false,
+    logo: brand?.logo ?? null,
+    primary: brand?.primaryColor ?? null,
+    surface: brand?.surfaceColor ?? null,
+    accent: brand?.primaryColor ?? settings.accent,
     support: settings.support,
     revision: settings.revision,
     states: settings.states,

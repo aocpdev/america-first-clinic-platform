@@ -84,7 +84,7 @@ export function Account({
       month: "short",
       day: "numeric",
     });
-  const home = storePath(s.code, lang);
+  const home = storePath(s.code, lang, s.custom);
   const list = home + "&account=1";
   const back = list + "&page=" + page;
   const detail = account?.detail;
@@ -109,21 +109,38 @@ export function Account({
   );
   return (
     <main
+      data-storefront=""
       lang={lang}
       data-clarity-mask="true"
       className={css.account}
-      style={{ "--accent": s.accent || "#164f44" } as CSSProperties}
+      style={
+        {
+          "--brand-action": s.primary ?? undefined,
+          "--brand-surface": s.surface ?? undefined,
+          "--accent": s.accent || "#164f44",
+        } as CSSProperties
+      }
     >
       <header>
         <div>
           <a href={home} className={css.brand}>
-            <Leaf size={23} />
-            {s.brand}
+            {s.logo ? (
+              <img
+                alt={s.brand}
+                src={s.logo}
+                style={{ height: 42, width: "auto", maxWidth: "min(39vw,170px)", objectFit: "contain" }}
+              />
+            ) : (
+              <>
+                <Leaf size={23} />
+                {s.brand}
+              </>
+            )}
           </a>
           {s.languages.length > 1 && (
             <a
               href={
-                storePath(s.code, es ? "en" : "es") +
+                storePath(s.code, es ? "en" : "es", s.custom) +
                 "&account=1&page=" +
                 page +
                 (bag ? "&bag=1" : "") +

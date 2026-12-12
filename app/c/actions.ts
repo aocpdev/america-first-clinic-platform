@@ -1,4 +1,5 @@
 "use server";
+import { storeRequest } from "@/lib/partners/store-request";
 import { previewStore, startStoreCheckout } from "@/lib/partners/store-checkout";
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
@@ -15,6 +16,7 @@ function failure(error: unknown) {
 }
 export async function reviewCart(data: unknown) {
   try {
+    if (!(await storeRequest((data as { code?: unknown })?.code))) return { error: "unavailable" } as const;
     return { quote: await previewStore(data) };
   } catch (error) {
     return failure(error);
@@ -28,6 +30,8 @@ export async function checkoutCart(data: unknown) {
   )
     return { error: "unavailable" };
   try {
+    const scope = await storeRequest((data as { code?: unknown })?.code);
+    if (!scope) return { error: "unavailable" };
     const auth = accountsEnabled() ? await createStoreAuth() : await createSupabaseServerClient();
     const {
       data: { user },
@@ -45,7 +49,7 @@ export async function checkoutCart(data: unknown) {
         maxAge: 86400,
       });
     }
-    return { url: await startStoreCheckout(data, user, proof) };
+    return { url: await startStoreCheckout(data, user, proof, scope) };
   } catch (error) {
     return failure(error);
   }
