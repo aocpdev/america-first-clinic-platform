@@ -1,5 +1,7 @@
 /* Keep brand surfaces and their foregrounds together, scoped to the RX store. */
 .rx-store {
+  /* Keep the header margin inside the white storefront, above the portal gradient. */
+  display:flow-root;
   --rx-ink:#142d59;
   --rx-secondary:#47617f;
   --rx-muted:#506680;
