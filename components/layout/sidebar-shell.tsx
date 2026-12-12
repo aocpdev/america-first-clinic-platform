@@ -47,6 +47,11 @@ export async function SidebarShell({
     nav = [...nav];
     nav.splice(nav.findIndex(item => item.href === "/admin/products") + 1, 0, { href: "/admin/partner-catalog", label: "Partner pricing" });
   }
+  if (process.env.RX_STOREFRONT_ENABLED === "true" && user?.isActive && user.status === "ACTIVE" &&
+      (user.role === "COMPANY_ADMIN" || user.role === "SUPER_ADMIN") && nav.some(item => item.href === "/admin/products")) {
+    nav = [...nav];
+    nav.splice(nav.findIndex(item => item.href === "/admin/products") + 1, 0, { href: "/admin/partner-catalog/preview", label: "Shop preview" });
+  }
   const theme = user?.role === "PARTNER" && nav.some(item=>item.href==="/partner/products") ? await myBrand(user.id) : null;
   if(theme){
     nav=[...nav];

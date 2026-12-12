@@ -34,10 +34,11 @@ export function middleware(request: NextRequest) {
     if (pathname === "/sitemap.xml") return NextResponse.rewrite(new URL("/rx/sitemap.xml",request.url));
     if (isStore && process.env.PORTAL_STOREFRONTS === "true") return NextResponse.next();
   }
-  if (rx && host === PORTAL_HOST && isStore && process.env.PORTAL_STOREFRONTS === "true" && request.method === "GET") {
+  if (rx && process.env.RX_LINKS_READY === "true" && host === PORTAL_HOST && isStore && process.env.PORTAL_STOREFRONTS === "true" && request.method === "GET") {
     return NextResponse.redirect(withHost(request,RX_HOST),307);
   }
   const destination = rxDestination(host, pathname, process.env.RX_STOREFRONT_ENABLED === "true");
+  if (destination === "/rx/unavailable") return new NextResponse("Page not available", { status: 404 });
   if (destination) {
     if (destination === pathname) return NextResponse.next();
     const url = request.nextUrl.clone();

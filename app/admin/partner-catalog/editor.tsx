@@ -110,13 +110,13 @@ export function CatalogEditor({ initial, name, feeBps, products, codes, save }: 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight text-clinic-ink">{name}</h2>
-            <p className="mt-1 text-sm text-slate-500">These settings apply to the preview only.</p>
+            <p className="mt-1 text-sm text-slate-500">These settings apply to the new catalog. Live order pricing stays unchanged.</p>
           </div>
           <label className={label}>
             Catalog status
             <select className={input} name="status" defaultValue={initial.status}>
               {initial.status === "DRAFT" && <option value="DRAFT">Draft · standard pricing</option>}
-              <option value="ACTIVE">Active · preview only</option>
+              <option value="ACTIVE">Active · catalog only</option>
               <option value="SUSPENDED">Suspended · pause preview</option>
             </select>
           </label>

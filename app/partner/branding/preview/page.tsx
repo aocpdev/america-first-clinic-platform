@@ -36,7 +36,7 @@ export default async function Page() {
       <section id="pricing" className="mx-auto max-w-4xl px-5 py-12">
         <h2 className="text-2xl font-semibold">Preview prices</h2>
         <p className="my-4">
-          Saved prices apply to this shop preview only. Current sales and payouts stay unchanged.
+          Saved prices apply to the new catalog. Current sales and payouts stay unchanged.
         </p>
         {menuProducts(settings, products).map((p) => (
           <Retail

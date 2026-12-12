@@ -15,10 +15,11 @@ export default async function Page({
 }) {
   const user = await requireRole("COMPANY_ADMIN");
   const companyId = user.companyId;
-  if (!storesEnabled() || !companyId || user.status !== "ACTIVE" || !user.isActive) notFound();
+  if (process.env.RX_STOREFRONT_ENABLED !== "true" || !companyId || user.status !== "ACTIVE" || !user.isActive) notFound();
   const { partner, lang } = await searchParams;
   let store: Store;
   if (partner) {
+    if(!storesEnabled())notFound();
     if (typeof partner !== "string" || !/^[a-f0-9-]{36}$/.test(partner)) notFound();
     const setting = await prisma.partnerSettings.findFirst({
       where: { companyId, partnerProfileId: partner, status: "ACTIVE", partner: { companyId } },
@@ -75,8 +76,8 @@ export default async function Page({
   return (
     <div data-clarity-mask="true">
       <div className="flex flex-wrap justify-between gap-3 bg-amber-50 px-5 py-3 text-sm text-amber-950">
-        <a className="underline" href={"/admin/partner-catalog" + (partner ? "?partner=" + partner : "")}>
-          ← Partner pricing
+        <a className="underline" href={storesEnabled()?"/admin/partner-catalog" + (partner ? "?partner=" + partner : ""):"/admin/dashboard"}>
+          ← {storesEnabled()?"Partner pricing":"Dashboard"}
         </a>
         <strong>
           {es

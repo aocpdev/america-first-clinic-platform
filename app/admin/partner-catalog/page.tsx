@@ -24,7 +24,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   return (
     <SidebarShell nav={adminNav} eyebrow="Go Virtual Health" title="Partner pricing">
       <aside className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-950" data-clarity-mask="true">
-        <p><strong>Internal evaluation.</strong> Settings are saved. Current sales, orders and payouts stay unchanged.</p>
+        <p><strong>Internal evaluation.</strong> Settings are saved. Active catalogs can be viewed on RX once connected. Current sales, orders and payouts stay unchanged.</p>
         <Link className="font-semibold underline" href={"/admin/partner-catalog/preview" + (selected?.catalogSettings?.status === "ACTIVE" ? "?partner=" + selected.id : "")}>
           {selected?.catalogSettings?.status === "ACTIVE" ? "Preview partner shop" : "Preview main shop"} →
         </Link>

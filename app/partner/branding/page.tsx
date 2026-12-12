@@ -13,7 +13,7 @@ export default async function Page() {
   return (
     <SidebarShell nav={partnerNav} title="Brand & domain" eyebrow="Partner">
       <div className="mb-5 rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">
-        Your saved appearance applies to this portal and your private shop preview. Customer links and DNS are pending launch.
+        Your saved appearance applies to this portal and your private shop preview. {process.env.RX_LINKS_READY === "true" ? "The RX catalog is public. Custom DNS and ordering are pending launch." : "Customer links and DNS are pending launch."}
         <a href="/partner/branding/preview#pricing" className="ml-2 font-semibold underline">Set preview prices →</a>
       </div>
       <BrandEditor
