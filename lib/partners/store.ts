@@ -1,3 +1,4 @@
+import { isWeightLossCategory } from "@/lib/products/rx-weight-loss";
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -174,7 +175,7 @@ export async function publicStore(code: string, expected?: {companyId:string;par
       price: p.priceCents,
       image: p.images[0]?.url ?? null,
     }))
-    .sort((a, b) => Number(/^weight loss/i.test(b.category)) - Number(/^weight loss/i.test(a.category)));
+    .sort((a, b) => Number(isWeightLossCategory(b.category)) - Number(isWeightLossCategory(a.category)));
   return {
     code,
     name,

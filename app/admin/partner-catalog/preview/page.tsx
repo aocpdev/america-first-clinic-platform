@@ -1,3 +1,4 @@
+import { isWeightLossCategory } from "@/lib/products/rx-weight-loss";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/current-user";
 import { prisma } from "@/lib/db/prisma";
@@ -68,7 +69,7 @@ export default async function Page({
           image: p.images[0]?.url ?? null,
           price: p.priceCents,
         }))
-        .sort((a, b) => Number(/^weight loss/i.test(b.category)) - Number(/^weight loss/i.test(a.category))),
+        .sort((a, b) => Number(isWeightLossCategory(b.category)) - Number(isWeightLossCategory(a.category))),
     };
   }
   if (lang && store.languages.includes(lang)) store.language = lang;

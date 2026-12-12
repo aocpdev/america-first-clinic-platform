@@ -15,6 +15,7 @@ const imagery: Record<string, string> = {
   "Detox & Immune Support": "balance",
   "Hair Restoration & Skin": "hair",
   "Peptides & Longevity": "longevity",
+  "GLP's": "movement",
   "Weight Loss": "hero",
   "Weight Loss (GLP-1 & Metabolic)": "movement"
 };
