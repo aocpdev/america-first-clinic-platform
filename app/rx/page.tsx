@@ -14,6 +14,7 @@ import { TelehealthFeature } from "./telehealth-feature";
 import { rxShopCategoryWhere } from "@/lib/products/rx-telehealth";
 import { HomeMotion } from "./home-motion";
 
+export const metadata = { robots:{index:true,follow:true}, alternates:{canonical:"https://rx.govirtualhealth.com/"} };
 export default async function RxHome({ searchParams }: { searchParams: Promise<{ q?: string; category?: string; page?: string; ref?: string | string[] }> }) {
   const company = await requireRxCompany();
   const [params, base] = await Promise.all([searchParams, rxBasePath()]);

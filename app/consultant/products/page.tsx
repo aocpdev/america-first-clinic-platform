@@ -1,3 +1,4 @@
+import { PersonalStore } from "@/components/commissions/personal-store";
 import { ConsultantProductsClient } from "@/app/consultant/products/consultant-products-client";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { Card } from "@/components/ui/card";
@@ -38,6 +39,7 @@ export default async function ConsultantProductsPage() {
 
   return (
     <SidebarShell nav={consultantNav} eyebrow="Agent" title="Products">
+      <PersonalStore userId={user.id} companyId={companyId} />
       <ConsultantProductsClient
         products={products.map((product) => ({
           id: product.id,

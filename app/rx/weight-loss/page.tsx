@@ -8,7 +8,7 @@ import { formatCurrency } from "@/lib/products/catalog";
 import { RxProductImage } from "../product-image";
 import { CareJourney, ProductQuestions } from "../care-journey";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = { robots:{index:true,follow:true},
   title: "Weight loss", description: "Explore weight management products, current pricing and the next steps in clinical review with Go Virtual Health.",
   alternates: { canonical: "https://rx.govirtualhealth.com/weight-loss" },
   openGraph: { title: "Weight care. On your terms. | Go Virtual Health", description: "Explore the current weight management collection.", url: "https://rx.govirtualhealth.com/weight-loss", type: "website" }

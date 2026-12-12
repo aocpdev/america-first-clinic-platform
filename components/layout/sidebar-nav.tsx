@@ -16,6 +16,7 @@ import {
   LineChart,
   Settings,
   ShoppingBag,
+  Palette,
   Users
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,8 @@ const iconByLabel = {
   Pipeline: Columns3,
   Orders: ClipboardList,
   Products: Boxes,
+  Branding: Palette,
+  "Partner pricing": BriefcaseBusiness,
   Customers: Users,
   Agents: BriefcaseBusiness,
   Commissions: HandCoins,
@@ -62,6 +65,7 @@ export function SidebarNav({ nav }: { nav: SidebarNavItem[] }) {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
+              style={active ? {backgroundColor:"var(--partner-action, #073763)"} : undefined}
             className={cn(
               "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition",
               active

@@ -1,3 +1,4 @@
+import { PersonalStore } from "@/components/commissions/personal-store";
 import { PartnerProductsClient } from "@/app/partner/products/partner-products-client";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { Card } from "@/components/ui/card";
@@ -129,6 +130,7 @@ export default async function PartnerProductsPage() {
 
   return (
     <SidebarShell nav={nav} eyebrow={isGroupLeader ? "Group leader" : "Partner"} title="Products">
+      <PersonalStore userId={user.id} companyId={companyId} />
       <PartnerProductsClient products={productViews} revenueCents={revenueCents} unitsSold={unitsSold} />
     </SidebarShell>
   );

@@ -15,7 +15,7 @@ import "./rx-store.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: { default: "RX · Go Virtual Health", template: "%s · Go Virtual Health RX" },
-  description: "Explore the Go Virtual Health product catalog.", robots: { index: false, follow: false } };
+  description: "Explore the Go Virtual Health product catalog.", robots: { index: false, follow: true } };
 
 export default async function RxLayout({ children }: { children: React.ReactNode }) {
   const company = await requireRxCompany();

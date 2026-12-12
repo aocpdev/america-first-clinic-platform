@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { rxDestination } from "./lib/products/rx-routing";
+import { legacyRxPath } from "./lib/products/rx-legacy";
+import { RX_HOST, rxDestination } from "./lib/products/rx-routing";
 
 const PORTAL_HOST = "portal.govirtualhealth.com";
 const PUBLIC_HOST = "govirtualhealth.com";
@@ -21,6 +22,21 @@ function withHost(request: NextRequest, host: string) {
 export function middleware(request: NextRequest) {
   const host = request.headers.get("host")?.split(":")[0].toLowerCase();
   const pathname = request.nextUrl.pathname;
+  const rx = process.env.RX_STOREFRONT_ENABLED === "true";
+  const isStore = /^\/(?:store\/[a-z0-9-]{1,80}|c\/[a-zA-Z0-9_-]{1,160})$/.test(pathname);
+  if (rx && host === RX_HOST) {
+    const target = legacyRxPath(pathname);
+    if(target){
+      const url = request.nextUrl.clone();
+      url.pathname = target;
+      return NextResponse.redirect(url, 307);
+    }
+    if (pathname === "/sitemap.xml") return NextResponse.rewrite(new URL("/rx/sitemap.xml",request.url));
+    if (isStore && process.env.PORTAL_STOREFRONTS === "true") return NextResponse.next();
+  }
+  if (rx && host === PORTAL_HOST && isStore && process.env.PORTAL_STOREFRONTS === "true" && request.method === "GET") {
+    return NextResponse.redirect(withHost(request,RX_HOST),307);
+  }
   const destination = rxDestination(host, pathname, process.env.RX_STOREFRONT_ENABLED === "true");
   if (destination) {
     if (destination === pathname) return NextResponse.next();

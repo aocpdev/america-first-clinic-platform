@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowUpRight, MessageCircle, Video, ClipboardCheck } from "lucide-react";
 import { requireRxCompany, rxBasePath } from "@/lib/products/rx-catalog";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = { robots:{index:true,follow:true},
   title: "Telehealth | Care that starts with you",
   description: "Explore a more personal approach to virtual care with Go Virtual Health. Your goals, your questions, and a thoughtful conversation about your next step.",
   alternates: { canonical: "https://rx.govirtualhealth.com/telehealth" },

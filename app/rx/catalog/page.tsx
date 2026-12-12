@@ -12,7 +12,7 @@ import { CatalogPagination } from "../catalog-pagination";
 import { redirect } from "next/navigation";
 import { legacyAffiliateLanding } from "@/lib/referrals/rx-browsing-referral";
 
-export const metadata: Metadata = { title: "Catalog", description: "Explore the Go Virtual Health collection. Browse categories, product details and current pricing.", alternates: { canonical: "https://rx.govirtualhealth.com/catalog" } };
+export const metadata: Metadata = { robots:{index:true,follow:true}, title: "Catalog", description: "Explore the Go Virtual Health collection. Browse categories, product details and current pricing.", alternates: { canonical: "https://rx.govirtualhealth.com/catalog" } };
 
 export default async function RxCatalog({ searchParams }: { searchParams: Promise<{ q?: string; category?: string; page?: string; ref?: string | string[] }> }) {
   const company = await requireRxCompany();

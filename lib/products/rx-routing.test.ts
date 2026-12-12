@@ -72,3 +72,15 @@ test("private order detail routes remain inside RX", () => {
   assert.equal(rxDestination("portal.govirtualhealth.com", "/account/orders/example", true), null);
   assert.equal(rxDestination("rx.govirtualhealth.com", "/account/orders/example/notes", true), "/rx/unavailable");
 });
+
+import { legacyRxProducts, legacyRxPath } from "./rx-legacy";
+test("old RX product links preserve each distinct treatment and use a separate consultation",()=>{
+ const targets = Object.keys(legacyRxProducts).map(key=>legacyRxPath("/product/"+key+".html"));
+ assert.equal(targets.length,38);
+ assert.equal(new Set(targets).size,38);
+ assert.ok(targets.every(path=>path && /^\/(?:products\/[a-z0-9-]+|telehealth)$/.test(path)));
+ assert.match(legacyRxPath("/product/tirzepatide-dose-1.html")!,/^\/products\/tirzepatide-dose-1-/);
+ assert.equal(legacyRxPath("/product/urgent-care-visit.html"),"/telehealth");
+ assert.equal(legacyRxPath("/product/constructor.html"),null);
+ assert.equal(rxDestination("rx.govirtualhealth.com", "/admin/dashboard", true),"/rx/unavailable");
+});

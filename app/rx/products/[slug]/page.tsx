@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (isRxClinicalService(product.category.name)) return { title: "Telehealth", alternates: { canonical: "https://rx.govirtualhealth.com/telehealth" } };
   const description = product.description.replace(/\s+/g, " ").trim().slice(0, 160);
   const url = `https://rx.govirtualhealth.com/products/${encodeURIComponent(product.slug)}`;
-  return { title: product.title, description, alternates: { canonical: url },
+  return { robots:{index:true,follow:true}, title: product.title, description, alternates: { canonical: url },
     openGraph: { title: product.title, description, url, type: "website" } };
 }
 

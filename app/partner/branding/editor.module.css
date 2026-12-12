@@ -1,0 +1,253 @@
+.panel {
+  max-width: 1060px;
+  margin: 0 auto;
+  color: #11263a;
+  font-size: 14px;
+}
+.panel svg {
+  flex: none;
+}
+.bar,
+.tabs,
+.upload,
+.upload label,
+.color,
+.bar a,
+.top,
+.top strong,
+.hero b,
+.link,
+.record button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar,
+.record button,
+.color {
+  justify-content: space-between;
+}
+.bar {
+  margin: 0 0 20px;
+  flex-wrap: wrap;
+}
+.bar a,
+.panel button,
+.upload label {
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 42px;
+  cursor: pointer;
+}
+.tabs {
+  padding: 4px;
+  background: #e9eff3;
+  border-radius: 14px;
+  gap: 2px;
+}
+.tabs button {
+  padding: 0 13px;
+  color: #537088;
+  border-radius: 11px;
+}
+.tabs [aria-pressed="true"] {
+  background: white;
+  color: #11263a;
+  box-shadow: 0 2px 4px #0c314214;
+}
+.grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.grid section,
+.grid aside {
+  padding: clamp(18px, 3vw, 36px);
+  border-radius: 23px;
+  background: #fff;
+  border: 1px solid #dce6ee;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.panel h2 {
+  font-weight: 650;
+  font-size: 25px;
+  letter-spacing: -0.045em;
+}
+.panel h3 {
+  font-weight: 650;
+  margin: 23px 0 8px;
+}
+.panel p,
+.panel small {
+  color: #576e80;
+  line-height: 1.55;
+  margin-top: 5px;
+}
+.panel small {
+  font-size: 12px;
+  display: block;
+}
+.upload {
+  border-radius: 14px;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #f5f8fa;
+}
+.upload img {
+  width: 70px;
+  height: 46px;
+  object-fit: contain;
+}
+.upload label {
+  color: #12416d;
+}
+.upload label:focus-within {
+  outline: 2px solid;
+}
+.remove,
+.upload button {
+  color: #9e3333;
+}
+.color {
+  border-top: 1px solid #e4eaf0;
+  padding: 12px 0;
+  font-weight: 500;
+  flex-wrap: wrap;
+}
+.color input[type="color"] {
+  width: 38px;
+  height: 40px;
+  cursor: pointer;
+  background: none;
+}
+.color input[type="text"],
+.host {
+  margin-left: auto;
+  border: 1px solid #d6e1ea;
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 9px;
+}
+.color input[type="text"] {
+  width: 92px;
+  font-family: monospace;
+  text-transform: uppercase;
+}
+.host {
+  width: 100%;
+  font-size: 16px;
+}
+.panel .cta {
+  display: block;
+  width: 100%;
+  margin-top: 18px;
+  background: var(--partner-action, #073763);
+  color: #fff;
+  border-radius: 14px;
+  min-height: 48px;
+  font-size: 14px;
+}
+.panel button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.grid aside {
+  background: #edf2f5;
+}
+.grid aside > small {
+  text-align: center;
+  font-weight: 600;
+  margin: 0 0 14px;
+}
+.preview {
+  max-width: 350px;
+  margin: auto;
+  overflow: hidden;
+  border: 6px solid white;
+  border-radius: 24px;
+  background: white;
+  box-shadow: 0 8px 36px #2b475014;
+}
+.top {
+  padding: 12px 10px;
+  min-height: 60px;
+  gap: 14px;
+}
+.top strong,
+.top img {
+  margin-right: auto;
+  line-height: 1.1;
+}
+.top img {
+  max-width: 58%;
+  height: 36px;
+  object-fit: contain;
+}
+.top > svg {
+  width: 18px;
+}
+.hero {
+  padding: 28px 20px;
+  border-radius: 16px 16px 0 0;
+  color: #132c24;
+}
+.hero div {
+  font-size: clamp(28px, 3.3vw, 40px);
+  font-weight: 600;
+  letter-spacing: -0.065em;
+  line-height: 1.03;
+}
+.hero em {
+  font: italic 1.05em Georgia;
+  letter-spacing: -0.04em;
+}
+.hero b {
+  width: fit-content;
+  padding: 12px 18px;
+  border-radius: 50px;
+  color: white;
+  font-size: 12px;
+  margin-top: 18px;
+}
+.preview > img {
+  width: 100%;
+  height: 165px;
+  object-fit: cover;
+  object-position: center 35%;
+  border-radius: 0 0 18px 18px;
+}
+.record,
+.link,
+.panel .feedback,
+.confirm {
+  margin-top: 16px;
+  padding: 14px;
+  background: #f3f7f9;
+  border-radius: 14px;
+}
+.record button {
+  width: 100%;
+  text-align: left;
+  user-select: text;
+}
+.record svg {
+  width: 16px;
+}
+.confirm button {
+  margin-right: 16px;
+}
+.panel [role="alert"] {
+  color: #932930;
+}
+@media (min-width: 800px) {
+  .grid {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .grid aside {
+    position: sticky;
+    top: 98px;
+  }
+}
