@@ -1,0 +1,15 @@
+BLOCK B historical orders after reassignment { actual: 1, expected: 0 }
+BLOCK B historical splits after reassignment { actual: 2, expected: 0 }
+PASS A keeps the original order { actual: 1, expected: 1 }
+BLOCK captures after replay { actual: 2, expected: 1 }
+BLOCK stage after replay { actual: 'NEW_SALE', expected: 'SHIPPED' }
+BLOCK commission after replay { actual: 'PENDING', expected: 'APPROVED' }
+BLOCK paid orders across pages { actual: 500, expected: 502 }
+BLOCK revenue across pages in cents { actual: 50000, expected: 60100 }
+Release blocked by 7 unmet controls.
+ℹ tests 122
+ℹ pass 122
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+server stopped

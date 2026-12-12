@@ -1,0 +1,64 @@
+# Portal de partners · Fase 1 de trabajo
+12 de diciembre de 2026 · Diagnóstico inicial y pruebas aisladas
+
+**Decisión recomendada** — corregir primero los avisos repetidos de pago, la separación del historial y los totales. La ampliación comercial se habilitaría después, por partner. No se hizo ningún despliegue ni se cambiaron datos en producción.
+
+## Alcance y evidencia
+
+- Vercel devolvió para portal.govirtualhealth.com el despliegue [3tBNU821rvQXGadw9kdPnHKxGVLa](https://vercel.com/axelcastrodevgmailcoms-projects/america-first-clinic-platform/3tBNU821rvQXGadw9kdPnHKxGVLa), en producción y listo. La base revisada fue [f9fb3d4](https://github.com/aocpdev/america-first-clinic-platform/commit/f9fb3d4fa912102c412ef384889aa6b97433ff9c), también en codex/rx-shop-production-release. main apuntaba a b16c9f9. Partir del código publicado evita perder correcciones del portal.
+- La consulta de producción se limitó al esquema y al registro de migraciones. Hay 39 aplicadas, la última es 20260912153000_grouped_payout_batches y no figuran migraciones sin resolver. No se consultaron pacientes ni se copiaron ventas. No aparecen PartnerProduct, AffiliateProfile, RxCustomerOwner ni RxOrderCommission en el esquema público consultado. El código contiene funciones que requieren algunas de esas tablas. No activar esos módulos por configuración sin revisar dependencias.
+- La conexión disponible muestra un solo proyecto de Supabase. Se preparó una base PostgreSQL 16 desechable en la computadora. No equivale a un staging web con autenticación, permisos y proveedores externos. No hubo cobros, transferencias, reembolsos ni solicitudes clínicas reales.
+- Se ejecutaron 122 pruebas anteriores, 122 pasaron y ninguna se omitió. Incluyen pruebas de componentes RX y prototipos aislados. No demuestran que el recorrido público /c/ funcione. Los nuevos controles de aceptación se ejecutan aparte y bloquean la salida con siete discrepancias.
+
+## Resultados reproducidos con datos ficticios
+
+| Prueba | Se esperaba | Se observó |
+|---|---|---|
+| Mover un agente de A a B después de la venta | A conserva su orden. B ve 0 órdenes y 0 distribuciones anteriores | A conserva su orden. Las consultas de B devuelven 1 orden y 2 distribuciones |
+| Repetir el mismo evento firmado tras simular envío y comisión aprobada | 1 captura interna, SHIPPED y APPROVED | 2 capturas internas, NEW_SALE y PENDING |
+| Informe de 502 órdenes pagadas, una de $100 y 501 de $1 | 502 órdenes y $601 | 500 órdenes y $500 en la ejecución registrada |
+
+La repetición del evento no originó dos cargos reales. Se llamó al controlador local con una firma de prueba y se observaron los registros internos. El cambio de partner se midió en las funciones de consulta que alimentan las pantallas, sin iniciar sesiones reales. Los importes son exclusivamente de prueba. El problema de volumen depende de cuáles registros queden fuera de la consulta.
+
+El cálculo básico de una venta ficticia de $100 con costo $60, fondo de prueba del 25% del margen y participación de prueba del 40% para el agente produjo $6 para el partner y $4 para el agente. Ambos registros quedaron pendientes. La venta sin pago no apareció en el reporte y el controlador rechazó una firma inválida. No se adoptaron tarifas comerciales nuevas.
+
+## Qué conservar y dónde intervenir
+
+| Área | Hallazgo y cambio propuesto |
+|---|---|
+| Stripe y pagos | En app/api/webhooks/stripe/route.ts el flujo convencional verifica firma pero procesa tanto checkout.session.completed como payment_intent.succeeded. Validar monto, moneda, pedido, cuenta, sesión y estado pagado. Reservar una sola captura por pago dentro de una transacción y distinguir el ID de evento del ID de pago. Evitar regresión del estado y repetición de avisos. Mantener el cálculo y la llave de transferencia de lib/payments/agency-fee.ts. Probar el 10% del margen bruto configurado, incluida reversión, sin aplicar otro cargo. |
+| Separación de partners | En lib/reports/queries.ts, lib/commissions/queries.ts, app/partner/orders/[orderId]/page.tsx y acciones de órdenes y pipeline, priorizar siempre la asignación registrada en la orden. El equipo actual no debe ampliar permisos sobre ventas anteriores. Si falta asignación histórica, revisión administrativa. Verificar también archivos, API, exportaciones y cambios de rol. |
+| Totales | lib/reports/queries.ts toma 500 órdenes antes de sumar. lib/commissions/queries.ts toma 500 distribuciones, que pueden corresponder a menos órdenes. Separar totales y paginación, distinguir ventas, margen, comisiones pendientes, disponibles y pagadas. Conciliar por orden y beneficiario. Probar más de 500, fechas, descuentos y devoluciones. |
+| Catálogo | app/partner/products/page.tsx lista por compañía. app/sales/actions.ts valida productos activos y calcula con el precio maestro. app/api/products/route.ts devuelve registros completos, incluso en la ruta sin usuario. Limitar la respuesta a campos públicos y calcular el precio por partner en servidor. Bloquear productos inactivos, costos sin confirmar, precios bajo el mínimo, códigos no aplicables y estados no habilitados. |
+| Personas y enlaces | app/(auth)/actions.ts contiene solicitudes, aprobación, rechazo y códigos. app/c/[consultantSlug]/page.tsx forma el nombre desde la URL y enlaza a JOHN123. app/consultant/referrals/page.tsx muestra un ejemplo y app/api/referrals/route.ts responde sin registrar atribución. Resolver códigos antiguos y nuevos en servidor, preservar enlaces impresos, bloquear inactivos y generar QR local SVG/PNG con enlace del portal. Probar entrada manual y sin cookies. |
+| Recompras | Reutilizar reglas de lib/referrals/attribution-policy.ts. Para un nuevo comprador, fijar la atribución provisional antes del pago y confirmar con el primer cobro verificado. Conservar vendedor original en recompras. Venta nueva sin referido pertenece a GVH, sin comisión de vendedor. Si falta historial verificable o hay conflicto entre partners, enviar a revisión sin reasignar. |
+| Privacidad y roles | lib/auth/current-user.ts, lib/commissions/queries.ts y lib/reports/queries.ts requieren una proyección exclusiva para referidores. Hoy las consultas internas contemplan nombres, correos, productos y márgenes. Separar permiso de referir del de operar ventas. Restringir en servidor a conteos y ganancias propias para el referidor. Verificar estados de cuenta y eliminar datos innecesarios de metadatos, registros y mensajes. |
+| Qualiphy | app/pipeline/actions.ts prepara invitación y usa publicSiteBaseUrl para la devolución. Verificar el dominio de retorno con el proveedor en pruebas. En app/api/webhooks/qualiphy/route.ts no se identificó validación de origen en el controlador antes de actualizar la orden. Confirmar mecanismo admitido, vinculación del examen, reintentos y minimización del contenido guardado. Un rechazo clínico no prueba que Stripe haya reembolsado. |
+| Cancelación | app/orders/actions.ts y app/pipeline/actions.ts tienen caminos separados para DEFERRED, confirmación y devolución. No se identificó Cancel Prescription completo en las tres vistas. Centralizar una acción autorizada con motivo, actor, fecha y estado anterior. Bloquear envío y avance, rechazar pedidos ya enviados, detener o escalar al proveedor y farmacia, y confirmar devolución antes de marcarla final. Gestionar pagos pendientes y eventos tardíos. |
+| Comisiones y payouts | lib/commissions/margin-split.ts crea distribuciones según margen, descuentos y jerarquía. Los dos caminos de envío pueden aprobar una venta cobrada y permiten una excepción de tracking. Exigir revisión aprobada, costo confirmado y envío con tracking en el nuevo flujo. app/payouts/actions.ts ya contempla pagos individuales y agrupados, efectivo y transferencias. Un reembolso parcial en el controlador convencional puede rechazar toda la comisión. Conservar pagos históricos, registrar ajustes separados y revisar parciales sin política acordada. |
+| Escala | app/api/reports/export/route.ts ya permite CSV de ventas, equipo y productos. Falta comprobar o completar importación de partners y personas con simulación, invitaciones por lotes, controles antifraude, cola de fallos y exportaciones administrativas completas. |
+
+## Plan por entregas
+
+1. **Base y diagnóstico, esta entrega.** Reproducir los problemas con datos sintéticos, registrar dependencias y conservar evidencia.
+2. **Integridad del portal.** Hacer pasar los siete controles, verificar pagos por eventos diferentes y simultáneos, reembolsos parciales, permisos por perfil y totales completos. Auditar el retorno de Qualiphy. Sin modificar ventas históricas automáticamente.
+3. **Partner configurable.** En el admin, marca, estados permitidos, idiomas, equipo, reglas de activación, precios y modelo económico. A desactiva un producto, B cambia precio, C sigue igual. D debe crearse desde el admin sin programación. Validar comisión y margen de marca blanca.
+4. **Compra y atribución.** Enlace y QR permanentes, tienda del partner, pago en Stripe de prueba, consulta gratuita en Qualiphy de prueba, seguimiento, cancelación y ajustes. Interfaz móvil en inglés y español revisado. Kit, ganancias y ayuda de referidores. Sin otra base para órdenes ni cambios al shop independiente.
+5. **Piloto y escala.** Probar con perfiles ficticios, escaneo en teléfono, ventas anteriores, sesión, devoluciones y conciliación. Activar por partner tras revisión. Importaciones, invitaciones y controles de escala después del piloto.
+
+## Diseño de datos propuesto, sin ejecutar
+
+- Mantener Company, User, PartnerProfile, Product, Order, OrderItem, CommissionSplit, PayoutTransfer y AuditLog. Proponer PartnerSettings por partner y PartnerProduct único por partner y producto con estado, precio, costo confirmado como referencia, mínimo y condiciones versionadas. Añadir alcance explícito para descuentos. Bloquear cruces de compañía.
+- Extender ReferralLink o sumar alias permanentes con unicidad global para rutas sin compañía, sin reciclar códigos. Conservar el propietario de adquisición por cliente y compañía en un registro único, reutilizando la estructura disponible si se valida su compatibilidad. Evitar dos fuentes de atribución.
+- Añadir OrderTerms por orden con asignaciones, condiciones y estado de destino, más valores de precio, costo y descuentos por renglón. No usar la configuración vigente para recalcular órdenes antiguas.
+- Registrar recepción única por proveedor, modo y evento, captura por identidad del pago, cancelación con auditoría y ajustes de comisión ligados a devoluciones verificadas. Diseñar la restricción definitiva después de revisar duplicados históricos. Evitar índices únicos que fallen por datos previos.
+
+## Entorno, controles y salida
+
+Ejecutar desde una copia limpia sin archivos de credenciales, con PostgreSQL 16 en PATH, Node moderno, dependencias del lockfile y Prisma generado. Usar `bash scripts/tests/portal-baseline.sh`. La ejecución crea un clúster temporal, usa solo localhost en el puerto 55439, separa las variables de entorno, bloquea conexiones externas del código de pruebas y lo elimina al terminar. Los controles nuevos devuelven código de salida 1 mientras persistan diferencias. Ver [evidencia](portal-partners-evidence.txt).
+
+La reproducción del historial desde cero falló en 20260525000100 por MANAGER repetido. Al proteger temporalmente ese paso apareció una referencia a RewardValueType ausente en 20260527110000. Los archivos históricos permanecen intactos. Para probar lógica se usó el esquema de Prisma y auxiliares locales. Esto no valida la migración real ni reproduce todas las restricciones de producción. Preparar una base de referencia revisada y un ensayo de actualización desde la versión desplegada antes de cualquier migración. No ejecutar las migraciones pendientes de RX o afiliados como efecto secundario.
+
+Para staging compartido se necesita base y autenticación separadas, Stripe de prueba con webhook propio, Qualiphy de prueba o simulador, y salida de mensajes aislada. Probar en escritorio y teléfono sin pacientes reales. Antes de publicar, verificar respaldo y restauración, registrar totales anteriores, aprobar el alcance y preparar retorno a la versión anterior. Propuesta de controles apagados por defecto para el catálogo de partner, compra por referido y cancelación. Permitir apagado por partner, mantener procesamiento de cobros ya aceptados y reconciliar pendientes antes de revertir. No borrar asientos ni tablas durante un rollback.
+
+**Decisiones comerciales pendientes** — confirmar cómo elegir precio y reparto si un cliente de A vuelve por B, los términos por partner, autorreferidos, descuentos, estados habilitados, reembolsos parciales, responsables de soporte y ajustes tras payout. Conservar vendedor original y agency fee vigente. El bloqueo inicial de Alabama y Mississippi es una propuesta del documento para el piloto. No se aplicó a ventas existentes.
