@@ -1,0 +1,16 @@
+Local · 2026-12-12 · Synthetic fixtures only · No connections to Stripe
+PASS Next build
+PASS branded store, permanent link and legacy agent links, active role and public field isolation
+PASS public checkout disabled in production and live mode, no writes for tampered totals, state, terms or quantity
+PASS offline Stripe SDK checkout and signed events, $110 total, $60 cost, $36 team, one $5 transfer key despite replays
+PASS verified repeat customer retains seller, brand link keeps seller, competing catalog blocked, one full refund and one fee reversal
+ℹ tests 122
+ℹ pass 122
+ℹ fail 0
+ℹ skipped 0
+PASS admin activates partner in browser
+PASS partner updates price, sees $45 after fee, sales price $120, mobile fits, no cost in product or sales payload
+PASS admin sees $6 fee after partner updates price
+PASS one $5 fee in partner order, $45 partner ledger, no private $6 or $60
+PASS branded URL and permanent link, legacy /c/, QR downloads, EN/ES mobile catalog, search, bag reload and disabled payment
+PASS QR PNG decoded locally and matched the personal store URL

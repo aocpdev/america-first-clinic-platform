@@ -43,6 +43,8 @@ export class StripeProvider extends BasePaymentProvider {
   async createCheckoutSession(input: CheckoutSessionInput) {
     const config = await getCompanyStripeRuntimeConfig(input.companyId);
     const stripe = this.client(config.secretKey);
+    const store = input.storeTestEmail !== undefined;
+    if (store && (config.mode !== "test" || !config.secretKey?.startsWith("sk_test_") || !stripe)) throw new Error("STORE_TEST_ONLY");
     if (!stripe) {
       return this.placeholder("created", {
         providerSessionId: `stripe_session_${input.orderId}`,
@@ -51,14 +53,16 @@ export class StripeProvider extends BasePaymentProvider {
     }
 
     const metadata: Record<string, string> = {
-      ...(input.metadata ?? {}),
+      ...(store ? {} : input.metadata ?? {}),
       companyId: input.companyId,
       customerId: input.customerId,
       orderId: input.orderId,
       stripeMode: config.mode
     };
 
-    const customer = await this.createCustomer({
+    const customer = store ? {providerCustomerId:(await stripe.customers.create({
+      email:input.storeTestEmail,metadata
+    },{idempotencyKey:"portal_store_customer_"+input.orderId})).id} : await this.createCustomer({
       companyId: input.companyId,
       customerId: input.customerId,
       email: metadata.customerEmail ?? "",
@@ -81,13 +85,13 @@ export class StripeProvider extends BasePaymentProvider {
         }
       })),
       payment_intent_data: {
-        setup_future_usage: "off_session",
+        ...(store ? { transfer_group: "order_"+input.orderId } : { setup_future_usage: "off_session" as const }),
         metadata
       },
       metadata,
       success_url: input.successUrl,
       cancel_url: input.cancelUrl
-    });
+    }, store ? {idempotencyKey:"portal_store_session_"+input.orderId}:{});
 
     return this.placeholder("created", {
       providerCustomerId: customer.providerCustomerId,

@@ -1371,3 +1371,11 @@ model PartnerOrderTerms {
   createdAt DateTime @default(now())
   @@index([companyId, partnerProfileId, createdAt])
 }
+
+// Keep the random public code reserved even if its original account is removed.
+model PortalStoreLink {
+  code String @id
+  userId String @unique @db.Uuid
+  companyId String @db.Uuid
+  createdAt DateTime @default(now())
+}

@@ -1,3 +1,5 @@
+import {shareLink} from "@/lib/partners/store";
+import {StoreLink} from "@/components/commissions/store-link";
 import { partnerCatalog, menuProducts } from "@/lib/partners/catalog";
 import { assignedScope } from "@/lib/orders/access";
 import { PartnerProductsClient } from "@/app/partner/products/partner-products-client";
@@ -113,8 +115,11 @@ export default async function PartnerProductsPage() {
     };
   });
 
+  const link=await shareLink(user.id,companyId);
   return (
     <SidebarShell nav={nav} eyebrow={isGroupLeader ? "Group leader" : "Partner"} title="Products">
+      {link && user.role==="PARTNER" && catalog && <a href={"/store/"+catalog.slug} className="mb-3 inline-flex break-all font-semibold text-clinic-navy">Open branded shop · /store/{catalog.slug} ↗</a>}
+      {link && <StoreLink {...link}/>}
       <PartnerProductsClient products={productViews} revenueCents={revenueCents} unitsSold={unitsSold} />
     </SidebarShell>
   );

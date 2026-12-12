@@ -226,6 +226,7 @@ export async function createMarginCommissionLedger({
   orderId,
   status = CommissionStatus.PENDING,
   terms,
+  referralCode,
   state,
   commissionMode = "CONSULTANT_PARTNER_SPLIT"
 }: {
@@ -235,6 +236,7 @@ export async function createMarginCommissionLedger({
   commissionMode?: CommissionMode;
   terms?: SaleTerms | null;
   state?: string;
+  referralCode?:string;
 }) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
@@ -386,7 +388,7 @@ export async function createMarginCommissionLedger({
       ensure(distributed === split.commissionPoolCents && distributed + terms.agencyFeeCents <= actualGrossMarginCents, "catalog_shares");
       await tx.partnerOrderTerms.create({ data: {
         orderId, companyId: order.companyId, partnerProfileId: terms.partnerProfileId, revision: terms.revision,
-        snapshot: { ...terms, state, commissionMode, managerProfileId, groupLeaderProfileId,
+        snapshot: { ...terms, ...(referralCode?{referralCode}:{}), state, commissionMode, managerProfileId, groupLeaderProfileId,
           consultantProfileId: order.consultantProfileId, managerShareBps, groupLeaderShareBps,
           consultantShareBps: consultantShareBps ?? 0, commissionPoolCents: split.commissionPoolCents }
       } });

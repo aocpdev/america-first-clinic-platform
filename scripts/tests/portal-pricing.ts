@@ -1,3 +1,4 @@
+import {storeChecks} from "./portal-store";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { prisma as db } from "../../lib/db/prisma";
@@ -232,6 +233,7 @@ async function run() {
   assert.equal(partnerRows.length, 2);
   assert.ok(partnerRows.every((r) => r.grossMarginCents === 0 && r.agencyFeeCents === 0));
   console.log("PASS internal margin and company fee excluded from partner ledger");
+  await storeChecks(agentUser.id,companyId,product.id);
   const d = await makePartner("D");
   await save({ ...d.config, poolBps: 0 });
   const zero = await readSale((await placeSale(d.sale)).order.id);

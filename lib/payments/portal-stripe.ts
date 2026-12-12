@@ -60,6 +60,7 @@ export async function recordPortalPayment(event: Stripe.Event) {
     const checkout = await tx.paymentTransaction.findFirst({ where: {
       companyId: order.companyId, orderId, providerCode: "stripe", eventType: "checkout.session.created"
     }, orderBy: { createdAt: "desc" } });
+    if(order.referralSource==="portal_store" && (!checkout || event.livemode)) throw new Error("STORE_CHECKOUT_REQUIRED");
     const checkoutId = checkout?.providerTransactionId ?? provider.providerSessionId;
     const stored = record(checkout?.rawEvent);
     if ((session && checkoutId !== session.id) || (checkout && checkout.amountCents !== order.totalCents) ||
@@ -81,7 +82,7 @@ export async function recordPortalPayment(event: Stripe.Event) {
           capture.providerCode !== "stripe" || proof.livemode !== event.livemode) throw new Error("PORTAL_CAPTURE_REVIEW_REQUIRED");
       // Older captures have no work manifest. Never resend historical receipts or fees.
       if (proof.source !== "portal_v1" || order.paymentStatus !== "CAPTURED") return null;
-      return { orderId, companyId: order.companyId, partnerProfileId: order.partnerProfileId,
+      return { orderId, store:order.referralSource==="portal_store", companyId: order.companyId, partnerProfileId: order.partnerProfileId,
         deliveryIds: z.array(z.string().uuid()).parse(proof.deliveryIds), paid: true };
     }
     if (!["PENDING", "AUTHORIZED", "FAILED"].includes(order.paymentStatus) ||
@@ -126,7 +127,7 @@ export async function recordPortalPayment(event: Stripe.Event) {
       providerTransactionId: intentId, amountCents: order.totalCents, status: failed ? "FAILED" : "CAPTURED",
       eventType: event.type, rawEvent: { source: "portal_v1", eventId: event.id, livemode: event.livemode, deliveryIds }
     } });
-    return { orderId, companyId: order.companyId, partnerProfileId: order.partnerProfileId, deliveryIds, paid: !failed };
+    return { orderId, store:order.referralSource==="portal_store", companyId: order.companyId, partnerProfileId: order.partnerProfileId, deliveryIds, paid: !failed };
   });
 }
 

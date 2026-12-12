@@ -17,6 +17,7 @@ export type CheckoutSessionInput = {
   companyId: string;
   customerId: string;
   orderId: string;
+  storeTestEmail?: string;
   successUrl: string;
   cancelUrl: string;
   lineItems: Array<{ name: string; quantity: number; unitAmount: Money }>;

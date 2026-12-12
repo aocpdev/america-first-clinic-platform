@@ -91,7 +91,7 @@ export async function POST(request: Request) {
         const effects = [deliverPortalPayment(work)];
         if (work.paid) {
           effects.push(reconcilePortalFee(work.orderId, event.livemode));
-          if (event.type === "payment_intent.succeeded") effects.push(saveStripePaymentMethod(event.data.object));
+          if (event.type === "payment_intent.succeeded" && !work.store) effects.push(saveStripePaymentMethod(event.data.object));
         }
         const results = await Promise.allSettled(effects);
         if (results.some(result => result.status === "rejected")) throw new Error("PAYMENT_EFFECT_RETRY");

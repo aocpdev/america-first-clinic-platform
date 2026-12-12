@@ -1,3 +1,5 @@
+import {shareLink} from "@/lib/partners/store";
+import {StoreLink} from "@/components/commissions/store-link";
 import { partnerCatalog, menuProducts } from "@/lib/partners/catalog";
 import { assignedScope } from "@/lib/orders/access";
 import { PartnerProductsClient } from "@/app/partner/products/partner-products-client";
@@ -78,8 +80,10 @@ export default async function ManagerProductsPage() {
     };
   });
 
+  const link=await shareLink(user.id,user.companyId);
   return (
     <SidebarShell nav={managerNav} eyebrow="Manager" title="Products">
+      {link && <StoreLink {...link}/>}
       <PartnerProductsClient products={productViews} revenueCents={revenueCents} unitsSold={unitsSold} />
     </SidebarShell>
   );

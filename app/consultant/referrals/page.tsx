@@ -1,7 +1,21 @@
-import { ModulePage } from "@/components/dashboard/module-page";
+import { shareLink } from "@/lib/partners/store";
+import { StoreLink } from "@/components/commissions/store-link";
+import { requireApprovedConsultant } from "@/lib/auth/current-user";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { consultantNav } from "@/lib/constants/navigation";
 
-export default function ConsultantReferralsPage() {
-  return <SidebarShell nav={consultantNav} eyebrow="Agent" title="Referrals"><ModulePage title="Referral tools" description="Generate referral links, track cookies, session metadata, checkout attribution, and recurring customer attribution." items={["/c/john-smith", "Referral code", "Cookie capture", "Session metadata", "Checkout attribution", "Recurring attribution"]} /></SidebarShell>;
+export default async function ConsultantReferralsPage() {
+  const user = await requireApprovedConsultant();
+  const link = user.companyId && (await shareLink(user.id, user.companyId));
+  return (
+    <SidebarShell nav={consultantNav} eyebrow="Agent" title="Referrals">
+      {link ? (
+        <StoreLink {...link} />
+      ) : (
+        <p className="rounded-2xl bg-white p-6">
+          Your store link will appear here once your partner catalog is active and available for sharing.
+        </p>
+      )}
+    </SidebarShell>
+  );
 }
