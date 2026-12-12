@@ -35,13 +35,23 @@ function supabaseCookieOptions(): CookieOptions {
 }
 
 export async function createSupabaseServerClient() {
+  return serverClient(false);
+}
+
+export async function createStoreAuth() {
+  return serverClient(true);
+}
+
+async function serverClient(store: boolean) {
   const cookieStore = await cookies();
 
   return createServerClient(
     requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
     requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
     {
-      cookieOptions: supabaseCookieOptions(),
+      cookieOptions: store
+        ? { ...supabaseCookieOptions(), name: "gvh-store-session", httpOnly: true, sameSite: "lax" }
+        : supabaseCookieOptions(),
       cookies: {
         getAll() {
           return cookieStore.getAll();

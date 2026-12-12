@@ -1,12 +1,16 @@
 "use server";
 import { previewStore, startStoreCheckout } from "@/lib/partners/store-checkout";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { cookies } from "next/headers";
+import { randomBytes } from "node:crypto";
+import { accountsEnabled } from "@/lib/partners/store-account";
+import { createStoreAuth, createSupabaseServerClient } from "@/lib/supabase/server";
 import { CatalogError } from "@/lib/partners/catalog";
 import { storesEnabled } from "@/lib/partners/store";
 import { z } from "zod";
 function failure(error: unknown) {
   return {
-    error: error instanceof CatalogError ? error.message : error instanceof z.ZodError ? "fields" : "unavailable",
+    error:
+      error instanceof CatalogError ? error.message : error instanceof z.ZodError ? "fields" : "unavailable",
   } as const;
 }
 export async function reviewCart(data: unknown) {
@@ -24,11 +28,24 @@ export async function checkoutCart(data: unknown) {
   )
     return { error: "unavailable" };
   try {
-    const auth = await createSupabaseServerClient();
+    const auth = accountsEnabled() ? await createStoreAuth() : await createSupabaseServerClient();
     const {
       data: { user },
     } = await auth.auth.getUser();
-    return { url: await startStoreCheckout(data, user) };
+    let proof: string | undefined;
+    if (accountsEnabled() && !user) {
+      const jar = await cookies();
+      proof = jar.get("gvh-store-guest")?.value;
+      if (!proof || !/^[0-9a-f]{64}$/.test(proof)) proof = randomBytes(32).toString("hex");
+      jar.set("gvh-store-guest", proof, {
+        httpOnly: true,
+        secure: process.env.NEXT_PUBLIC_PORTAL_URL?.startsWith("https://") ?? true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 86400,
+      });
+    }
+    return { url: await startStoreCheckout(data, user, proof) };
   } catch (error) {
     return failure(error);
   }

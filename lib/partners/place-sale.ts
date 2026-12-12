@@ -10,6 +10,7 @@ type Sale = {
   store?: {
     sellerUserId: string;
     fingerprint: string;
+    guestHash?: string;
     code: string;
     requestId: string;
     acceptedAt: string;

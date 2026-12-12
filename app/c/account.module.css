@@ -1,0 +1,409 @@
+.account {
+  --ink: #152d26;
+  --muted: #566d64;
+  --line: #dfe8e2;
+  --deep: color-mix(in srgb, var(--accent) 34%, #102a22);
+  --tint: color-mix(in srgb, var(--accent) 7%, #fbfcf9);
+  background: #fff;
+  min-height: 100svh;
+  color: var(--ink);
+  font:
+    15px/1.5 Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.account :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.account svg {
+  flex: none;
+}
+.account :is(button, a, input):focus-visible {
+  outline: 3px solid #6c95cd;
+  outline-offset: 3px;
+}
+.account header {
+  border-bottom: 1px solid var(--line);
+  background: #fffffff0;
+  backdrop-filter: blur(16px);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.account header > div,
+.account section {
+  width: min(90%, 930px);
+  margin: auto;
+}
+.account header > div,
+.line,
+.receipt li,
+.receipt dl div,
+.bottom,
+.heading,
+.account nav,
+.help {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.account header > div {
+  min-height: 66px;
+  font-size: 14px;
+}
+.account header button,
+.account header a {
+  min-width: 44px;
+}
+.account header button span {
+  display: none;
+}
+.account .brand {
+  font-size: 19px;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  font-weight: 650;
+  margin-right: auto;
+  justify-content: flex-start;
+}
+.account section {
+  padding: 10px 0 max(56px, env(safe-area-inset-bottom));
+}
+.back,
+.help,
+.account nav,
+.text {
+  color: var(--muted);
+  font-size: 14px;
+}
+.account .back {
+  margin-bottom: 20px;
+}
+.account h1 {
+  font-size: clamp(34px, 6vw, 52px);
+  line-height: 1.08;
+  letter-spacing: -0.056em;
+  font-weight: 550;
+}
+.account h2 {
+  font-size: 18px;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  font-weight: 580;
+}
+.account p,
+.account small {
+  color: var(--muted);
+}
+.account small {
+  display: block;
+  font-size: 13px;
+}
+.account .action {
+  border-radius: 32px;
+  background: var(--deep);
+  color: white;
+  min-height: 52px;
+  padding: 12px 25px;
+  gap: 16px;
+  width: 100%;
+}
+.account .action:disabled {
+  opacity: 0.65;
+}
+.login {
+  display: grid;
+  gap: 32px;
+  padding: 8px 0;
+}
+.login img {
+  height: clamp(165px, 26vh, 265px);
+  width: 100%;
+  object-fit: cover;
+  object-position: 50% 37%;
+  border-radius: 23px;
+}
+.form {
+  display: grid;
+  gap: 18px;
+}
+.form p {
+  font-size: 16px;
+}
+.form label {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.form input {
+  border: 1px solid #c3cfc7;
+  border-radius: 14px;
+  padding: 14px 16px;
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 400;
+}
+.form input[name="token"] {
+  letter-spacing: 0.22em;
+  font-size: 22px;
+}
+.form p[role="alert"] {
+  font-size: 14px;
+  color: #a32f24;
+}
+.help {
+  margin-top: 12px;
+  gap: 8px;
+}
+.help a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.heading {
+  align-items: baseline;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 24px;
+}
+.orders {
+  border-bottom: 1px solid var(--line);
+}
+.orders > a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 9px;
+  align-items: center;
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+  width: 100%;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--deep);
+}
+.orders p {
+  font-size: 14px;
+  font-weight: 400;
+}
+.orders h2 {
+  margin: 5px 0;
+  font-size: 16px;
+}
+.orders small {
+  font-weight: 400;
+  font-size: 12px;
+}
+.orders b {
+  font-weight: 600;
+  font-size: 14px;
+}
+.orders a > svg {
+  color: var(--muted);
+}
+.orders a:first-child {
+  border: 0;
+  background: var(--tint);
+  border-radius: 22px;
+  padding: 20px 13px;
+  margin-bottom: 14px;
+}
+.orders a:first-child .icon,
+.ship .icon {
+  background: white;
+}
+.account nav {
+  margin-top: 12px;
+}
+.account nav a:last-child {
+  margin-left: auto;
+}
+.columns {
+  display: grid;
+  gap: 24px;
+}
+.ship {
+  padding: 22px;
+  border-radius: 24px;
+  background: var(--tint);
+}
+.ship p {
+  margin-top: 14px;
+  font-size: 14px;
+}
+.tracking {
+  margin: 20px 0 0;
+}
+.tracking strong {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.ship .action {
+  margin-top: 20px;
+}
+.receipt {
+  padding: 4px;
+}
+.receipt ul {
+  margin: 9px 0 18px;
+}
+.receipt li,
+.receipt dl div {
+  align-items: flex-start;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.receipt li {
+  padding: 16px 0;
+  font-weight: 550;
+  border-bottom: 1px solid var(--line);
+}
+.receipt small {
+  font-weight: 400;
+  margin-top: 4px;
+}
+.receipt dl div {
+  margin: 9px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.receipt dl div:last-child {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+  font-weight: 600;
+  font-size: 19px;
+  color: var(--ink);
+}
+.bottom {
+  flex-direction: column;
+  margin-top: 28px;
+}
+.empty {
+  display: grid;
+  place-items: center;
+  gap: 16px;
+  text-align: center;
+  background: var(--tint);
+  padding: 36px 16px;
+  border-radius: 26px;
+}
+@media (max-width: 374px) {
+  .orders > a {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .orders .icon {
+    display: none;
+  }
+  .account header > div {
+    gap: 3px;
+  }
+}
+@media (min-width: 700px) {
+  .account header > div {
+    min-height: 78px;
+    gap: 26px;
+  }
+  .account header button span {
+    display: block;
+  }
+  .account section {
+    padding-top: 22px;
+  }
+  .account .back {
+    margin-bottom: 36px;
+  }
+  .login {
+    grid-template-columns: 1fr 1fr;
+    gap: 8%;
+    align-items: center;
+    padding: 0;
+  }
+  .login img {
+    height: clamp(470px, 64vh, 600px);
+    border-radius: 32px;
+  }
+  .form {
+    gap: 22px;
+  }
+  .columns {
+    grid-template-columns: 1fr 1fr;
+    gap: 7%;
+  }
+  .heading,
+  .bottom {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-block: 10px 36px;
+  }
+  .bottom {
+    margin-top: 36px;
+  }
+  .bottom .action {
+    width: auto;
+  }
+  .bottom .help {
+    margin: 0;
+  }
+  .orders > a,
+  .orders a:first-child {
+    padding: 24px;
+    gap: 20px;
+  }
+  .orders :is(b, h2) {
+    font-size: 18px;
+  }
+  .orders small {
+    font-size: 13px;
+  }
+  .icon {
+    width: 54px;
+    height: 54px;
+  }
+  .ship {
+    padding: 30px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account section {
+    animation: enter 0.32s ease-out;
+  }
+  .account :is(a, button) {
+    transition:
+      background 0.2s,
+      transform 0.2s;
+  }
+  .account .action:hover {
+    transform: translateY(-2px);
+  }
+  .orders a:hover {
+    background: var(--tint);
+  }
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

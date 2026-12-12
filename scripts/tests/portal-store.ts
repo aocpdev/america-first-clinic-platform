@@ -10,6 +10,7 @@ import {
 } from "../../lib/partners/store-checkout";
 import { POST } from "../../app/api/webhooks/stripe/route";
 import Stripe from "stripe";
+import { accountChallenge, verifyAccount, readAccount, storeContact } from "../../lib/partners/store-account";
 
 export async function storeChecks(userId: string, companyId: string, productId: string) {
   assert.equal(process.env.NODE_OPTIONS, "--require=./scripts/tests/portal-offline.cjs");
@@ -43,7 +44,9 @@ export async function storeChecks(userId: string, companyId: string, productId: 
     await db.user.update({ where: { id: userId }, data: { status } });
     assert.equal(!!(await resolveStore(db, code)), status === "ACTIVE");
   }
-  console.log("PASS branded store, permanent link and legacy agent links, active role and public field isolation");
+  console.log(
+    "PASS branded store, permanent link and legacy agent links, active role and public field isolation",
+  );
   const data = {
     code,
     requestId: randomUUID(),
@@ -161,9 +164,10 @@ export async function storeChecks(userId: string, companyId: string, productId: 
       toJSON: async () => value,
     };
   };
+  const proof = randomUUID().replaceAll("-", "").repeat(2);
   try {
     for (let i = 0; i < 2; i++)
-      assert.equal(await startStoreCheckout(data, null), "https://checkout.stripe.com/local");
+      assert.equal(await startStoreCheckout(data, null, proof), "https://checkout.stripe.com/local");
     assert.equal(seen.size, 2);
     const order = await db.order.findUniqueOrThrow({
       where: { id: metadata.orderId },
@@ -180,6 +184,10 @@ export async function storeChecks(userId: string, companyId: string, productId: 
       /application_fee|transfer_data|example.test|customerName|customerEmail|Fixture/,
     );
     assert.equal(await paymentConfirmed(code, session), false);
+    assert.equal(await accountChallenge(code, data.email, proof), null);
+    process.env.PORTAL_STORE_ACCOUNTS = "true";
+    assert.equal(await accountChallenge(code, data.email, proof), null);
+    assert.ok(!JSON.stringify(order.referralMetadata).includes(proof));
     const event = (type: string, object: object) => {
       const payload = JSON.stringify({ id: "evt_" + randomUUID(), livemode: false, type, data: { object } });
       const sig = stripe.webhooks.generateTestHeaderString({
@@ -207,7 +215,11 @@ export async function storeChecks(userId: string, companyId: string, productId: 
         customer: "cus_store",
         payment_intent: intentId,
       });
-    const paid = await Promise.all([sessionPaid(), event("payment_intent.succeeded", intent()), sessionPaid()]);
+    const paid = await Promise.all([
+      sessionPaid(),
+      event("payment_intent.succeeded", intent()),
+      sessionPaid(),
+    ]);
     assert.deepEqual(
       paid.map((r) => r.status),
       [200, 200, 200],
@@ -235,12 +247,97 @@ export async function storeChecks(userId: string, companyId: string, productId: 
     );
     const repeat = { ...data, requestId: randomUUID() };
     await assert.rejects(reserveStoreOrder(repeat, null), /identity/);
-    const account = await db.user.create({
-      data: { companyId, role: "CUSTOMER", email: data.email, authUserId: randomUUID() },
+    const identity = { id: randomUUID(), email: data.email, email_confirmed_at: new Date().toISOString() };
+    assert.equal(await readAccount(code, identity), null);
+    assert.equal(await verifyAccount(code, identity), false);
+    assert.equal(await verifyAccount(code, identity, "b".repeat(64)), false);
+    assert.equal(await verifyAccount(code, { ...identity, email_confirmed_at: undefined }, proof), false);
+    assert.equal(await verifyAccount("@partner-c", identity, proof), false);
+    assert.deepEqual(await accountChallenge(code, data.email, proof), { create: true });
+    await db.order.update({
+      where: { id: order.id },
+      data: { createdAt: new Date(Date.now() - 25 * 3600000) },
     });
-    await db.customer.update({ where: { id: order.customerId }, data: { userId: account.id } });
-    const identity = { id: account.authUserId, email: data.email, email_confirmed_at: new Date().toISOString() };
-    await assert.rejects(reserveStoreOrder({ ...repeat, code: "@partner-c", revision: 1 }, identity), /identity/);
+    assert.equal(await verifyAccount(code, identity, proof), false);
+    await db.order.update({ where: { id: order.id }, data: { createdAt: new Date() } });
+    assert.equal(await verifyAccount(code, identity, proof), true);
+    assert.deepEqual(await accountChallenge(code, data.email), { create: false });
+    assert.equal(await verifyAccount(code, identity), true);
+    assert.equal(await verifyAccount(code, { ...identity, id: randomUUID() }, proof), false);
+    assert.equal(await readAccount("@partner-c", identity), null);
+    assert.equal(await readAccount(code, { ...identity, email: "wrong@example.test" }), null);
+    assert.equal(await readAccount(code, { ...identity, email_confirmed_at: undefined }), null);
+    assert.equal(await readAccount(code, null), null);
+    await db.user.update({ where: { authUserId: identity.id }, data: { isActive: false } });
+    assert.equal(await readAccount(code, identity), null);
+    await db.user.update({ where: { authUserId: identity.id }, data: { isActive: true } });
+    assert.equal(
+      await db.auditLog.count({ where: { resourceId: order.customerId, action: "STORE_GUEST_LINKED" } }),
+      1,
+    );
+    console.log(
+      "PASS guest activation requires paid order, original browser within 24h, verified email and unique account",
+    );
+    const foreign = await db.order.findFirstOrThrow({
+      where: { companyId, partnerProfileId: order.partnerProfileId, customerId: { not: order.customerId } },
+    });
+    assert.equal((await readAccount(code, identity, 1, foreign.id))!.detail, null);
+    const other = await db.partnerSettings.findUniqueOrThrow({ where: { slug: "partner-c" } });
+    const mismatch = await db.order.create({
+      data: {
+        companyId,
+        customerId: order.customerId,
+        partnerProfileId: other.partnerProfileId,
+        subtotalCents: 777,
+        totalCents: 777,
+        paymentProviderCode: "fixture",
+      },
+    });
+    assert.equal((await readAccount(code, identity, 1, mismatch.id))!.detail, null);
+    assert.equal((await readAccount(code, identity, 1, "invalid"))!.detail, null);
+    await db.order.update({
+      where: { id: order.id },
+      data: {
+        shippingCarrier: "ups",
+        shippingTrackingCode: "TEST-PACKAGE",
+        shippedAt: new Date(),
+        gfeNotes: "private-test",
+        orderNotes: "private-note",
+      },
+    });
+    assert.equal(await storeContact("@partner-c", identity), null);
+    assert.deepEqual(await storeContact(code, identity), {
+      email: data.email,
+      firstName: data.firstName,
+      lastName: data.lastName,
+    });
+    const history = await readAccount("@partner-b", identity);
+    assert.deepEqual(
+      history?.orders.map((row) => row.id),
+      [order.id],
+    );
+    const details = await readAccount(code, identity, 1, order.id);
+    assert.equal(details?.detail?.shippingTrackingCode, "TEST-PACKAGE");
+    assert.equal(details?.detail?.totalCents, 11000);
+    assert.doesNotMatch(
+      JSON.stringify([history, details]),
+      /agencyFee|commission|internalCost|gfeNotes|private-|referralMetadata|guestHash|companyId|@example/,
+    );
+    await db.order.update({
+      where: { id: order.id },
+      data: { shippingCarrier: null, shippingTrackingCode: null, shippedAt: null },
+    });
+    await assert.rejects(
+      reserveStoreOrder({ ...repeat, email: "changed@example.test" }, identity),
+      /identity/,
+    );
+    console.log(
+      "PASS account isolates brand and customer, exposes tracking and receipt only and blocks changed checkout email",
+    );
+    await assert.rejects(
+      reserveStoreOrder({ ...repeat, code: "@partner-c", revision: 1 }, identity),
+      /identity/,
+    );
     const brandRepeat = await reserveStoreOrder(
       { ...repeat, code: "@partner-b", requestId: randomUUID() },
       identity,
@@ -266,10 +363,15 @@ export async function storeChecks(userId: string, companyId: string, productId: 
       assert.equal(res.status, 200);
     }
     assert.equal(
-      await db.agencyFeeTransaction.count({ where: { orderId: order.id, status: "REVERSED", amountCents: 500 } }),
+      await db.agencyFeeTransaction.count({
+        where: { orderId: order.id, status: "REVERSED", amountCents: 500 },
+      }),
       1,
     );
     assert.equal(calls.filter((c) => c.path.endsWith("reversals")).length, 1);
+    assert.equal((await readAccount(code, identity, 1, order.id))!.detail!.paymentStatus, "REFUNDED");
+    delete process.env.PORTAL_STORE_ACCOUNTS;
+    assert.equal(await readAccount(code, identity), null);
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: order.id } })).agencyFeeStatus, "REVERSED");
     console.log(
       "PASS verified repeat customer retains seller, brand link keeps seller, competing catalog blocked, one full refund and one fee reversal",

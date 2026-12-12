@@ -14,7 +14,7 @@ El identificador personal se mantiene al cambiar el nombre. El slug de la marca 
 
 El carrito funciona en inglés y español. Se guarda por pestaña y por enlace. La revisión valida de nuevo catálogo, revisión de precios, estado de envío, cantidades, cupón y total. No se cobra envío ni impuestos adicionales. En la vista previa sin conexión de pago se puede revisar el total y la pantalla de entrega, con los campos personales y el pago bloqueados.
 
-El enlace determina la atribución en el servidor. Para clientes verificados, la primera orden capturada prevalece sobre el enlace de entrada dentro de la misma marca. Diferencias de partner, identidad no verificada, jerarquía inválida o vendedor inactivo bloquean la reserva. Falta completar el acceso de clientes existentes desde la tienda y vincular las nuevas cuentas de invitados tras verificar su identidad. Un correo por sí solo no otorga acceso al historial.
+El enlace determina la atribución en el servidor. Para clientes verificados, la primera orden capturada prevalece sobre el enlace de entrada dentro de la misma marca. Diferencias de partner, identidad no verificada, jerarquía inválida o vendedor inactivo bloquean la reserva. La [fase 5](portal-cuentas.es.md) incorpora acceso para clientes vinculados y activación de la primera compra de invitados verificados. Un correo por sí solo no otorga acceso al historial.
 
 El portal crea la orden, registra el origen y vendedor, congela precios y reparto, y reserva el descuento dentro de una transacción antes de iniciar Stripe. El cliente no elige la comisión. La solicitud de checkout tiene un identificador único por empresa. Si se repite con los mismos datos e identidad, se reutiliza la orden pendiente. La confirmación depende de una captura registrada y de la sesión asociada. El retorno del navegador por sí solo no marca la venta pagada.
 
@@ -27,6 +27,6 @@ La vista pública requiere PORTAL_PARTNER_CATALOG y PORTAL_STOREFRONTS, apagados
 ## Pendientes antes de cobrar
 
 - **Stripe Sandbox aplazado por el usuario.** Validar en una cuenta aislada el destino Connect, el pago con tarjeta, el cargo original, el abono de la agencia, la firma del webhook, reintentos y reversiones. Confirmar importes con saldos de prueba. La simulación no demuestra recepción en Stripe.
-- Completar acceso de clientes y recuperación de checkout abandonado o interrumpido. Revisar sesiones abiertas y reservas de cupón, evitar duplicados entre pestañas, añadir controles de abuso, conciliación y revisión de autorreferidos.
+- Completar la recuperación de cuentas y de checkout abandonado o interrumpido. Revisar sesiones abiertas y reservas de cupón, evitar duplicados entre pestañas, añadir controles de abuso, conciliación y revisión de autorreferidos.
 - Completar el inicio de consulta y los estados de Qualiphy con datos sintéticos, cancelación y reembolso auditables, aprobación tras envío y seguimiento. Revisar los textos, traducciones y condiciones de la marca antes de su uso público.
 - Ensayar migración, respaldo y restauración en un entorno independiente. Revisar la carga del índice parcial sobre Order y desplegar en etapas. La publicación de pagos reales requiere una fase separada. Conservar tablas y registros si se revierte la interfaz.

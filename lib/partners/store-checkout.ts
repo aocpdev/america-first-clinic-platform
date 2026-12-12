@@ -1,3 +1,4 @@
+import { guestHash } from "./store-account";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -73,8 +74,10 @@ export async function previewStore(input: unknown) {
 }
 
 type Identity = Parameters<typeof canAccessCustomerPortal>[0];
-export async function reserveStoreOrder(input: unknown, identity: Identity) {
+export async function reserveStoreOrder(input: unknown, identity: Identity, proof?: string) {
   const d = checkout.parse(input);
+  if (identity)
+    ensure(identity.email_confirmed_at && identity.email?.trim().toLowerCase() === d.email, "identity");
   return prisma.$transaction(
     async (tx) => {
       const ref = await resolveStore(tx, d.code);
@@ -147,7 +150,7 @@ export async function reserveStoreOrder(input: unknown, identity: Identity) {
         owner = first.owner;
         customerId = customer.id;
       } else {
-        ensure(!(await tx.user.count({ where: { email } })), "identity");
+        ensure(!identity && !(await tx.user.count({ where: { email } })), "identity");
         customerId = (
           await tx.customer.create({
             data: {
@@ -186,6 +189,7 @@ export async function reserveStoreOrder(input: unknown, identity: Identity) {
         persistedShippingAddressId: null,
         store: {
           fingerprint,
+          ...(!identity && proof ? { guestHash: guestHash(proof, d.email) } : {}),
           code: d.code,
           sellerUserId: owner.actorUserId,
           requestId: d.requestId,
@@ -200,18 +204,21 @@ export async function reserveStoreOrder(input: unknown, identity: Identity) {
 }
 
 // Only the new public checkout uses this path. Never return a receipt URL in lieu of Stripe.
-export async function startStoreCheckout(input: unknown, identity: Identity) {
+export async function startStoreCheckout(input: unknown, identity: Identity, proof?: string) {
   const data = checkout.parse(input);
-  const { order, email, code } = await reserveStoreOrder(data, identity);
+  const { order, email, code } = await reserveStoreOrder(data, identity, proof);
   const base = portalBaseUrl();
-  const referrer = base + (code.startsWith("@") ? "/store/" + code.slice(1) : "/c/" + encodeURIComponent(code));
+  const referrer =
+    base + (code.startsWith("@") ? "/store/" + code.slice(1) : "/c/" + encodeURIComponent(code));
   const result = await new StripeProvider().createCheckoutSession({
     orderId: order.id,
     companyId: order.companyId,
     customerId: order.customerId,
     successUrl: referrer + "?paid={CHECKOUT_SESSION_ID}",
     cancelUrl: referrer + "?cancelled=1",
-    lineItems: [{ name: "Online order", quantity: 1, unitAmount: { amount: order.totalCents, currency: "USD" } }],
+    lineItems: [
+      { name: "Online order", quantity: 1, unitAmount: { amount: order.totalCents, currency: "USD" } },
+    ],
     storeTestEmail: email,
   });
   const session = z

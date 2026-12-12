@@ -13,11 +13,13 @@ import {
   Leaf,
   Search,
   Globe2,
+  UserRound,
 } from "lucide-react";
 import type { Store } from "@/lib/partners/store";
 import { formatCurrency as usd } from "@/lib/products/catalog";
 import { US_STATE_OPTIONS } from "@/lib/locations/us-states";
 import { reviewCart, checkoutCart } from "./actions";
+import { storePath } from "./store-path";
 import styles from "./shop.module.css";
 
 type Item = Store["items"][number];
@@ -36,7 +38,19 @@ function photo(p: Item) {
   return "/rx/wellness/" + key + "-v1.webp";
 }
 
-export function Shop({ store: s, result }: { store: Store; result: "paid" | "pending" | "cancelled" | null }) {
+export function Shop({
+  store: s,
+  result,
+  accounts,
+  bag,
+  profile,
+}: {
+  bag: boolean;
+  profile: { email: string; firstName: string; lastName: string } | null;
+  accounts: boolean;
+  store: Store;
+  result: "paid" | "pending" | "cancelled" | null;
+}) {
   const [lang, setLang] = useState(s.language);
   const es = lang === "es";
   const t = (en: string, sp: string) => (es ? sp : en);
@@ -57,7 +71,8 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
   const subtotal = rows.reduce((n, p) => n + p.price * items[p.id], 0);
   const categories = [...new Set(s.items.map((p) => p.category))];
   const filtered = s.items.filter(
-    (p) => (!category || p.category === category) && p.title.toLowerCase().includes(search.toLowerCase().trim()),
+    (p) =>
+      (!category || p.category === category) && p.title.toLowerCase().includes(search.toLowerCase().trim()),
   );
   const cartKey = "gvh-bag-" + s.code;
   function save(bag: Record<string, number>) {
@@ -82,8 +97,9 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
       for (const p of s.items)
         if (Number.isInteger(old[p.id]) && old[p.id] > 0 && old[p.id] <= 99) valid[p.id] = old[p.id];
       setItems(valid);
+      if (bag && Object.keys(valid).length && !dialog.current?.open) dialog.current?.showModal();
     } catch {}
-  }, [cartKey, result, s.items]);
+  }, [cartKey, result, s.items, bag]);
   useEffect(() => {
     if (dialog.current) dialog.current.scrollTop = 0;
   }, [screen]);
@@ -171,6 +187,8 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
       setBusy(false);
     }
   }
+  const accountUrl = storePath(s.code, lang) + "&account=1";
+  const myOrders = t("My orders", "Mis pedidos");
   const label = t("Shopping bag", "Carrito");
   const add = t("Add to bag", "Añadir al carrito");
   const close = t("Close", "Cerrar");
@@ -194,7 +212,11 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
     "El pago es por adelantado. Un profesional autorizado decide si el tratamiento es adecuado para ti. La compra no garantiza una receta. Si no se aprueba el tratamiento, recibirás un reembolso completo. Ten lista una identificación con foto.",
   );
   return (
-    <main className={styles.shop} lang={lang} style={{ "--accent-store": s.accent || "#214f40" } as CSSProperties}>
+    <main
+      className={styles.shop}
+      lang={lang}
+      style={{ "--accent-store": s.accent || "#214f40" } as CSSProperties}
+    >
       <header>
         <div className={styles.wrap}>
           <a href="#home" className={styles.brand}>
@@ -213,6 +235,12 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
               <Globe2 size={17} />
               {es ? "EN" : "ES"}
             </button>
+          )}
+          {accounts && (
+            <a href={accountUrl} aria-label={myOrders} className={styles.accountLink}>
+              <UserRound size={20} />
+              <span>{myOrders}</span>
+            </a>
           )}
           <button className={styles.bag} onClick={() => open()} aria-label={label + " (" + count + ")"}>
             <ShoppingBag size={20} />
@@ -237,6 +265,14 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
                     "Checking payment. Refresh this page in a moment before trying again.",
                     "Estamos verificando el pago. Actualiza en un momento antes de volver a intentar.",
                   )}
+            {accounts && result === "paid" && (
+              <>
+                {" "}
+                <a href={accountUrl} className="underline">
+                  {myOrders}
+                </a>
+              </>
+            )}
           </p>
         )}
         <section className={styles.hero}>
@@ -330,7 +366,10 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
           </div>
           {!filtered.length && (
             <p role="status">
-              {t("No products available for this selection.", "No hay productos disponibles para esta selección.")}
+              {t(
+                "No products available for this selection.",
+                "No hay productos disponibles para esta selección.",
+              )}
             </p>
           )}
         </section>
@@ -402,6 +441,12 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
           {screen === "bag" &&
             (rows.length ? (
               <>
+                {accounts && !profile && (
+                  <a className={styles.loginLink} href={accountUrl + "&bag=1"}>
+                    {t("Returning customer? Sign in", "¿Ya has comprado? Inicia sesión")}{" "}
+                    <ArrowRight size={16} />
+                  </a>
+                )}
                 <fieldset disabled={busy}>
                   {rows.map((p) => (
                     <div className={styles.row} key={p.id}>
@@ -496,6 +541,12 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
                   )}
                 </p>
               )}
+              {accounts && !profile && (
+                <a className={styles.loginLink} href={accountUrl + "&bag=1"}>
+                  {t("Returning customer? Sign in", "¿Ya has comprado? Inicia sesión")}{" "}
+                  <ArrowRight size={16} />
+                </a>
+              )}
               <fieldset disabled={busy || !quote?.ready}>
                 {[
                   ["firstName", t("First name", "Nombre"), "given-name"],
@@ -511,6 +562,12 @@ export function Shop({ store: s, result }: { store: Store; result: "paid" | "pen
                     <input
                       type={name === "email" ? "email" : "text"}
                       name={name}
+                      defaultValue={
+                        profile && (name === "firstName" || name === "lastName" || name === "email")
+                          ? profile[name]
+                          : undefined
+                      }
+                      readOnly={!!profile && name === "email"}
                       autoComplete={auto}
                       required={name !== "line2"}
                       maxLength={name === "email" ? 254 : 120}

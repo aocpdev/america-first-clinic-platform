@@ -550,3 +550,42 @@
     padding: 26px 18px;
   }
 }
+.accountLink,
+.loginLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  min-width: 44px;
+}
+.loginLink {
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 900px) {
+  .accountLink span,
+  .shop nav {
+    display: none;
+  }
+  .shop header > div {
+    gap: 4px;
+  }
+  .shop header button {
+    min-height: 44px;
+  }
+  .brand {
+    min-width: 0;
+  }
+}
+@media (max-width: 369px) {
+  .brand svg {
+    display: none;
+  }
+  .bag {
+    min-width: 54px;
+    padding-inline: 9px;
+  }
+}
