@@ -1,5 +1,7 @@
 "use server";
 
+import { AGENCY_FEE_BPS } from "@/lib/discounts/calculations";
+
 import { createHmac, randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -64,7 +66,6 @@ const agencyFeeSchema = z.object({
   isEnabled: z.boolean(),
   agencyName: z.string().trim().min(2).max(120),
   stripeConnectedAccountId: z.string().trim().optional(),
-  feePercent: z.coerce.number().min(0).max(50),
   basis: z.enum(["GROSS_MARGIN"]).default("GROSS_MARGIN")
 });
 
@@ -72,10 +73,6 @@ async function requireAdminCompanyId() {
   const user = await requireRole("COMPANY_ADMIN");
   if (!user.companyId) redirect("/admin/settings?error=missing_company");
   return user.companyId;
-}
-
-function bpsFromPercent(percent: number) {
-  return Math.round(percent * 100);
 }
 
 function formBoolean(formData: FormData, key: string) {
@@ -151,7 +148,6 @@ export async function updateAgencyFeeSettings(formData: FormData) {
     isEnabled: formBoolean(formData, "isEnabled"),
     agencyName: formData.get("agencyName"),
     stripeConnectedAccountId: formData.get("stripeConnectedAccountId"),
-    feePercent: formData.get("feePercent"),
     basis: formData.get("basis") || "GROSS_MARGIN"
   });
   const connectedAccountId = parsed.stripeConnectedAccountId?.trim() || null;
@@ -163,14 +159,14 @@ export async function updateAgencyFeeSettings(formData: FormData) {
       isEnabled: parsed.isEnabled,
       agencyName: parsed.agencyName,
       stripeConnectedAccountId: connectedAccountId,
-      feeBps: bpsFromPercent(parsed.feePercent),
+      feeBps: AGENCY_FEE_BPS,
       basis: parsed.basis
     },
     update: {
       isEnabled: parsed.isEnabled,
       agencyName: parsed.agencyName,
       stripeConnectedAccountId: connectedAccountId,
-      feeBps: bpsFromPercent(parsed.feePercent),
+      feeBps: AGENCY_FEE_BPS,
       basis: parsed.basis
     }
   });

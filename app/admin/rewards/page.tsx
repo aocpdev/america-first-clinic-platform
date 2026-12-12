@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { requireRole } from "@/lib/auth/current-user";
 import { adminNav } from "@/lib/constants/navigation";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
-import { prisma } from "@/lib/db/prisma";
+import { AGENCY_FEE_BPS } from "@/lib/discounts/calculations";
 import { getRewardCampaigns, getRewardClaimQueue, getRewardLevelAdminModels, getRewardProducts } from "@/lib/rewards/reward-engine";
 
 export default async function AdminRewardsPage() {
@@ -21,15 +21,11 @@ export default async function AdminRewardsPage() {
     );
   }
 
-  const [levels, products, campaigns, claims, agencyFeeSetting] = await Promise.all([
+  const [levels, products, campaigns, claims] = await Promise.all([
     getRewardLevelAdminModels(user.companyId),
     getRewardProducts(user.companyId),
     getRewardCampaigns(user.companyId),
-    getRewardClaimQueue(user.companyId),
-    prisma.agencyFeeSetting.findUnique({
-      where: { companyId: user.companyId },
-      select: { feeBps: true, isEnabled: true }
-    })
+    getRewardClaimQueue(user.companyId)
   ]);
   const serializedLevels = levels.map((level) => ({
     id: level.id,
@@ -129,7 +125,7 @@ export default async function AdminRewardsPage() {
           products={products}
           campaigns={serializedCampaigns}
           claims={serializedClaims}
-          agencyFeeBps={agencyFeeSetting?.isEnabled ? agencyFeeSetting.feeBps : 0}
+          agencyFeeBps={AGENCY_FEE_BPS}
         />
       </div>
     </SidebarShell>

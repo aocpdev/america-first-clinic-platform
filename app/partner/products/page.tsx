@@ -1,3 +1,4 @@
+import { partnerCatalog, menuProducts } from "@/lib/partners/catalog";
 import { assignedScope } from "@/lib/orders/access";
 import { PartnerProductsClient } from "@/app/partner/products/partner-products-client";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
@@ -55,6 +56,7 @@ export default async function PartnerProductsPage() {
     );
   }
 
+  const catalog = await partnerCatalog(prisma, user.companyId!, isGroupLeader ? groupLeaderProfile?.partnerProfileId : partnerProfile?.id);
   const [products, salesByProduct] = await Promise.all([
     prisma.product.findMany({
       where: { companyId },
@@ -83,7 +85,7 @@ export default async function PartnerProductsPage() {
   const salesMap = new Map(salesByProduct.map((row) => [row.productId, row]));
   const revenueCents = salesByProduct.reduce((sum, row) => sum + (row._sum.totalCents ?? 0), 0);
   const unitsSold = salesByProduct.reduce((sum, row) => sum + (row._sum.quantity ?? 0), 0);
-  const productViews = products.map((product) => {
+  const productViews = menuProducts(catalog, products).map((product) => {
     const sales = salesMap.get(product.id);
 
     return {
@@ -93,8 +95,9 @@ export default async function PartnerProductsPage() {
       sku: product.sku,
       categoryName: product.category.name,
       priceCents: product.priceCents,
-      internalCostCents: product.internalCostCents,
-      marginBps: product.marginBps,
+      partnerPriceCents: user.role === "PARTNER" ? product.baseCents : null,
+      pricing: user.role === "PARTNER" && catalog?.model === "WHITE_LABEL"
+        ? { revision: catalog.revision, minimum: product.minimumCents, feeBps: catalog.feeBps } : undefined,
       active: product.active,
       supportsSubscription: product.supportsSubscription,
       supportsRecurring: product.supportsRecurring,

@@ -5,9 +5,10 @@ import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireApprovedConsultant, requireManager, requirePartner, requireRole } from "@/lib/auth/current-user";
-import { createMarginCommissionLedger } from "@/lib/commissions/margin-split";
+import { placeSale } from "@/lib/partners/place-sale";
+import { CatalogError } from "@/lib/partners/catalog";
 import { prisma } from "@/lib/db/prisma";
-import { calculateDiscountApplication, isDiscountActive, normalizeDiscountCode, normalizeDiscountFundingStrategy } from "@/lib/discounts/calculations";
+import { normalizeDiscountCode } from "@/lib/discounts/calculations";
 import { getPaymentProvider } from "@/lib/payments/registry";
 import { appBaseUrl, fallbackOrderPaymentUrl, invoiceShortUrl, orderReceiptUrl, paymentShortUrl } from "@/lib/payments/short-links";
 import type { PaymentProviderCode } from "@/lib/payments/types";
@@ -233,6 +234,11 @@ async function createWorkspaceOrder(
   const shippingAddressMode = formString(formData, "shippingAddressMode") === "saved" ? "saved" : "new";
   const selectedShippingAddressId = formString(formData, "shippingAddressId");
   const makeShippingAddressDefault = formString(formData, "shippingAddressDefault") === "true";
+  for (const [key, value] of formData) {
+    if (key.startsWith("quantity:") && (typeof value !== "string" || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))) {
+      redirect(`${redirectBasePath}?error=invalid_products`);
+    }
+  }
   const selectedItems = selectedProductQuantities(formData);
   const couponCode = normalizeDiscountCode(formString(formData, "couponCode"));
   const providerCode = await activePaymentProviderCode(companyId);
@@ -485,166 +491,16 @@ async function createWorkspaceOrder(
     shippingAddressData = shippingAddress.data;
   }
 
-  const productIds = selectedItems.map((item) => item.productId);
-  const products = await prisma.product.findMany({
-    where: {
-      id: { in: productIds },
-      companyId,
-      active: true
-    },
-    include: { category: true }
-  });
-  const productMap = new Map(products.map((product) => [product.id, product]));
-
-  if (products.length !== selectedItems.length) {
-    redirect(`${redirectBasePath}?error=invalid_products`);
-  }
-
-  const subtotalCents = selectedItems.reduce((sum, item) => {
-    const product = productMap.get(item.productId);
-    return sum + (product?.priceCents ?? 0) * item.quantity;
-  }, 0);
-  const discountLines = selectedItems.map((item) => {
-    const product = productMap.get(item.productId)!;
-    return {
-      productId: product.id,
-      categoryName: product.category.name,
-      priceCents: product.priceCents,
-      internalCostCents: product.internalCostCents,
-      quantity: item.quantity
-    };
-  });
-  const discount = couponCode
-    ? await prisma.discount.findUnique({
-        where: {
-          companyId_code: {
-            companyId,
-            code: couponCode
-          }
-        }
-      })
-    : null;
-
-  if (couponCode && (!discount || !isDiscountActive(discount))) {
-    redirect(`${redirectBasePath}?error=invalid_discount`);
-  }
-
-  const appliedDiscount = discount ? calculateDiscountApplication(discount, discountLines) : null;
-
-  if (couponCode && (!appliedDiscount || appliedDiscount.discountCents <= 0)) {
-    redirect(`${redirectBasePath}?error=discount_not_applicable`);
-  }
-
-  const discountCents = appliedDiscount?.discountCents ?? 0;
-  const totalCents = appliedDiscount?.totalCents ?? subtotalCents;
-  const discountFundingStrategy = discount
-    ? normalizeDiscountFundingStrategy(discount.fundingStrategy, discount.affectsCommissions)
-    : null;
-  const discountMetadata = appliedDiscount
-    ? {
-        discountId: discount!.id,
-        code: discount!.code,
-        name: discount!.name,
-        discountType: discount!.discountType,
-        discountCents,
-        requestedDiscountCents: appliedDiscount.requestedDiscountCents,
-        subtotalCents,
-        totalCents,
-        ownerProtectedProfitCents: appliedDiscount.ownerProtectedProfitCents,
-        agencyFeeEstimatedCents: appliedDiscount.agencyFeeEstimatedCents,
-        commissionableMarginCents: appliedDiscount.commissionableMarginCents,
-        eligibleSubtotalCents: appliedDiscount.eligibleSubtotalCents,
-        affectsCommissions: discount!.affectsCommissions,
-        fundingStrategy: discountFundingStrategy
-      }
-    : null;
-
-  const commissionMode =
-    workspace === "consultant"
-      ? "CONSULTANT_PARTNER_SPLIT"
-      : workspace === "partner"
-        ? "PARTNER_DIRECT"
-        : workspace === "manager"
-          ? "MANAGER_DIRECT"
-          : workspace === "group_leader"
-            ? "GROUP_LEADER_DIRECT"
-            : "ADMIN_DIRECT";
-
-  const order = await prisma.order.create({
-    data: {
-      companyId,
-      customerId: customer.id,
-      consultantProfileId: workspace === "consultant" ? consultantProfileId : null,
-      partnerProfileId: workspace === "partner" || workspace === "manager" || workspace === "group_leader" || workspace === "consultant" ? partnerProfileId : null,
-      managerProfileId: workspace === "consultant" || workspace === "manager" || workspace === "group_leader" ? managerProfileId : null,
-      groupLeaderProfileId: workspace === "consultant" || workspace === "group_leader" ? groupLeaderProfileId : null,
-      subtotalCents,
-      discountCents,
-      totalCents,
-      paymentProviderCode: providerCode,
-      paymentStatus: "PENDING",
-      orderStatus: "PENDING",
-      commissionStatus: "PENDING",
-      orderPipelineStage: "AWAITING_PAYMENT",
-      orderPipelineUpdatedAt: new Date(),
-      referralSource: `${workspace}_manual`,
-      referralMetadata: {
-        pipelineStage,
-        notes,
-        source: `${workspace}_sales_workspace`,
-        commissionMode,
-        paymentWorkflow,
-        shippingAddress: shippingAddressData,
-        shippingAddressId: persistedShippingAddressId,
-        discount: discountMetadata,
-        provider: providerCode,
-        paymentProvider: {
-          integration: paymentWorkflow === "collect_payment" ? "hosted_elements" : "checkout_session",
-          amountCents: totalCents,
-          paymentUrl: orderPaymentUrl("ORDER_ID_PLACEHOLDER", providerCode),
-          webhookRoute: `/api/webhooks/${providerCode === "authorize_net" ? "authorize-net" : providerCode}`
-        }
-      },
-      items: {
-        create: selectedItems.map((item) => {
-          const product = productMap.get(item.productId)!;
-          return {
-            productId: product.id,
-            quantity: item.quantity,
-            unitPriceCents: product.priceCents,
-            totalCents: product.priceCents * item.quantity
-          };
-        })
-      }
-    }
-  });
-
-  if (appliedDiscount) {
-    await prisma.$transaction([
-      prisma.discountRedemption.create({
-        data: {
-          companyId,
-          discountId: discount!.id,
-          orderId: order.id,
-          codeSnapshot: discount!.code,
-          nameSnapshot: discount!.name,
-          discountTypeSnapshot: discount!.discountType,
-          discountCents,
-          subtotalCents,
-          totalCents,
-          ownerProtectedProfitCents: appliedDiscount.ownerProtectedProfitCents,
-          commissionableMarginCents: appliedDiscount.commissionableMarginCents,
-          fundingStrategy: discountFundingStrategy ?? "ORIGINATOR_FUNDED"
-        }
-      }),
-      prisma.discount.update({
-        where: { id: discount!.id },
-        data: { redemptionCount: { increment: 1 } }
-      })
-    ]);
-  }
-
-  await createMarginCommissionLedger({ prisma, orderId: order.id, commissionMode });
+  const { order, commissionMode, productMap, subtotalCents, discountCents, totalCents, discountMetadata, appliedDiscount, discount } =
+    await placeSale({ companyId, customerId: customer.id, actorUserId, workspace, partnerProfileId, consultantProfileId,
+      managerProfileId, groupLeaderProfileId, selectedItems, couponCode, revision: Number(formString(formData, "catalogRevision")),
+      reviewedTotal: Number(formString(formData, "reviewedTotal")),
+      pipelineStage, notes, providerCode, paymentWorkflow, shippingAddressData, persistedShippingAddressId
+    }).catch(error => {
+      if (error instanceof CatalogError) redirect(`${redirectBasePath}?error=${error.message}`);
+      if (error?.code === "P2034") redirect(`${redirectBasePath}?error=catalog_changed`);
+      throw error;
+    });
 
   const fallbackInvoiceUrl = orderPaymentUrl(order.id, providerCode);
   const portalUrl = appBaseUrl();

@@ -1,3 +1,4 @@
+import { partnerCatalog, menuProducts } from "@/lib/partners/catalog";
 import { ConsultantProductsClient } from "@/app/consultant/products/consultant-products-client";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { Card } from "@/components/ui/card";
@@ -21,6 +22,7 @@ export default async function ConsultantProductsPage() {
     );
   }
 
+  const catalog = await partnerCatalog(prisma, user.companyId!, user.consultantProfile?.partnerProfileId);
   const products = await prisma.product.findMany({
     where: {
       companyId,
@@ -39,7 +41,7 @@ export default async function ConsultantProductsPage() {
   return (
     <SidebarShell nav={consultantNav} eyebrow="Agent" title="Products">
       <ConsultantProductsClient
-        products={products.map((product) => ({
+        products={menuProducts(catalog, products).map((product) => ({
           id: product.id,
           title: product.title,
           slug: product.slug,

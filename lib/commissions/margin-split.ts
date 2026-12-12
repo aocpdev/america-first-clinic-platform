@@ -1,3 +1,5 @@
+import type { SaleTerms } from "@/lib/partners/pricing";
+import { ensure } from "@/lib/partners/catalog";
 import { CommissionStatus, type PrismaClient, type Prisma } from "@prisma/client";
 import { normalizeDiscountFundingStrategy, type DiscountFundingStrategy } from "@/lib/discounts/calculations";
 
@@ -223,12 +225,16 @@ export async function createMarginCommissionLedger({
   prisma,
   orderId,
   status = CommissionStatus.PENDING,
+  terms,
+  state,
   commissionMode = "CONSULTANT_PARTNER_SPLIT"
 }: {
   prisma: PrismaClient | Prisma.TransactionClient;
   orderId: string;
   status?: CommissionStatus;
   commissionMode?: CommissionMode;
+  terms?: SaleTerms | null;
+  state?: string;
 }) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
@@ -326,12 +332,25 @@ export async function createMarginCommissionLedger({
     ? order.consultantProfile?.commissionBps ?? DEFAULT_CONSULTANT_SHARE_BPS
     : undefined;
 
+  if (terms) {
+    ensure(state && terms.partnerProfileId === order.partnerProfileId && partnerProfile?.companyId === order.companyId, "catalog_changed");
+    for (const person of [managerProfile, groupLeaderProfile, order.consultantProfile]) {
+      if (person) ensure(person.companyId === order.companyId && person.partnerProfileId === order.partnerProfileId, "catalog_changed");
+    }
+    ensure(!order.consultantProfile || (order.consultantProfile.groupLeaderProfileId === groupLeaderProfileId &&
+      (!order.consultantProfile.managerProfileId || order.consultantProfile.managerProfileId === managerProfileId)), "catalog_changed");
+    ensure(!groupLeaderProfile?.managerProfileId || groupLeaderProfile.managerProfileId === managerProfileId, "catalog_changed");
+    ensure(managerShareBps + groupLeaderShareBps + (consultantShareBps ?? 0) <= 10000, "catalog_shares");
+  }
+  const poolBps = terms?.poolBps ?? (commissionMode === "CONSULTANT_PARTNER_SPLIT" || commissionMode === "GROUP_LEADER_DIRECT" ||
+    commissionMode === "MANAGER_DIRECT" ? partnerProfile?.commissionBps : undefined);
+  const white = terms?.model === "WHITE_LABEL";
   const baseSplit = calculateMarginCommissionSplit({
     subtotalCents: preDiscountSubtotalCents,
     internalCostCents,
     ownerProtectedProfitCents,
-    commissionableMarginCents: preDiscountCommissionableMarginCents,
-    partnerPoolBps: commissionMode === "CONSULTANT_PARTNER_SPLIT" || commissionMode === "GROUP_LEADER_DIRECT" || commissionMode === "MANAGER_DIRECT" ? partnerProfile?.commissionBps : undefined,
+    commissionableMarginCents: white ? terms.markupCents - terms.partnerFeeCents : preDiscountCommissionableMarginCents,
+    partnerPoolBps: poolBps,
     managerShareBps,
     groupLeaderShareBps,
     consultantShareBps,
@@ -342,8 +361,8 @@ export async function createMarginCommissionLedger({
     subtotalCents: order.totalCents,
     internalCostCents,
     ownerProtectedProfitCents,
-    commissionableMarginCents: postDiscountCommissionableMarginCents,
-    partnerPoolBps: commissionMode === "CONSULTANT_PARTNER_SPLIT" || commissionMode === "GROUP_LEADER_DIRECT" || commissionMode === "MANAGER_DIRECT" ? partnerProfile?.commissionBps : undefined,
+    commissionableMarginCents: white ? terms.markupCents - terms.partnerFeeCents : postDiscountCommissionableMarginCents,
+    partnerPoolBps: poolBps,
     managerShareBps,
     groupLeaderShareBps,
     consultantShareBps,
@@ -351,17 +370,27 @@ export async function createMarginCommissionLedger({
     managerOverrideFromLeaderShare: false
   });
   const split = {
-    ...splitForDiscountFundingStrategy({
+    ...(white ? sharedPoolSplit : splitForDiscountFundingStrategy({
       baseSplit,
       sharedPoolSplit,
       commissionMode,
       fundingStrategy: discountFundingStrategy,
       discountCents
-    }),
+    })),
     grossMarginCents: actualGrossMarginCents
   };
 
   const persist = async (tx: Prisma.TransactionClient) => {
+    if (terms) {
+      const distributed = split.partnerAmountCents + split.managerAmountCents + split.groupLeaderAmountCents + split.consultantAmountCents;
+      ensure(distributed === split.commissionPoolCents && distributed + terms.agencyFeeCents <= actualGrossMarginCents, "catalog_shares");
+      await tx.partnerOrderTerms.create({ data: {
+        orderId, companyId: order.companyId, partnerProfileId: terms.partnerProfileId, revision: terms.revision,
+        snapshot: { ...terms, state, commissionMode, managerProfileId, groupLeaderProfileId,
+          consultantProfileId: order.consultantProfileId, managerShareBps, groupLeaderShareBps,
+          consultantShareBps: consultantShareBps ?? 0, commissionPoolCents: split.commissionPoolCents }
+      } });
+    }
     await tx.order.update({
       where: { id: order.id },
       data: {

@@ -1,3 +1,5 @@
+import { catalogEnabled } from "@/lib/partners/catalog";
+import { z } from "zod";
 import { assignedScope } from "@/lib/orders/access";
 import { notFound } from "next/navigation";
 import { BackNavigator } from "@/components/layout/back-navigator";
@@ -27,6 +29,11 @@ export default async function PartnerOrderDetailPage({
   });
 
   if (!order) notFound();
+  const terms = catalogEnabled() && user.role === "PARTNER" && user.companyId && user.partnerProfile
+    ? await prisma.partnerOrderTerms.findFirst({ where: { orderId, companyId: user.companyId, partnerProfileId: user.partnerProfile.id },
+      select: { snapshot: true } }) : null;
+  const summary = z.object({ model: z.literal("WHITE_LABEL"), markupCents: z.number(), partnerFeeCents: z.number(),
+    feeBps: z.number(), baseCents: z.number() }).safeParse(terms?.snapshot);
 
   return (
     <SidebarShell nav={isGroupLeader ? groupLeaderNav : partnerNav} eyebrow={isGroupLeader ? "Group leader" : "Partner"} title="Order document">
@@ -42,7 +49,7 @@ export default async function PartnerOrderDetailPage({
             Receipt resend webhook was queued.
           </div>
         ) : null}
-        <OrderDocument order={order} mode={isGroupLeader ? "group_leader" : "partner"} variant="internal" />
+        <OrderDocument order={order} mode={isGroupLeader ? "group_leader" : "partner"} variant="internal" partnerSummary={summary.success ? summary.data : undefined} />
         <OrderDocument order={order} mode={isGroupLeader ? "group_leader" : "partner"} variant="receipt" />
       </div>
     </SidebarShell>

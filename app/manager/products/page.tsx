@@ -1,3 +1,4 @@
+import { partnerCatalog, menuProducts } from "@/lib/partners/catalog";
 import { assignedScope } from "@/lib/orders/access";
 import { PartnerProductsClient } from "@/app/partner/products/partner-products-client";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
@@ -22,6 +23,7 @@ export default async function ManagerProductsPage() {
     );
   }
 
+  const catalog = await partnerCatalog(prisma, user.companyId!, managerProfile.partnerProfileId);
   const [products, salesByProduct] = await Promise.all([
     prisma.product.findMany({
       where: { companyId: user.companyId },
@@ -50,7 +52,7 @@ export default async function ManagerProductsPage() {
   const salesMap = new Map(salesByProduct.map((row) => [row.productId, row]));
   const revenueCents = salesByProduct.reduce((sum, row) => sum + (row._sum.totalCents ?? 0), 0);
   const unitsSold = salesByProduct.reduce((sum, row) => sum + (row._sum.quantity ?? 0), 0);
-  const productViews = products.map((product) => {
+  const productViews = menuProducts(catalog, products).map((product) => {
     const sales = salesMap.get(product.id);
 
     return {
@@ -60,8 +62,7 @@ export default async function ManagerProductsPage() {
       sku: product.sku,
       categoryName: product.category.name,
       priceCents: product.priceCents,
-      internalCostCents: product.internalCostCents,
-      marginBps: product.marginBps,
+      partnerPriceCents: null,
       active: product.active,
       supportsSubscription: product.supportsSubscription,
       supportsRecurring: product.supportsRecurring,

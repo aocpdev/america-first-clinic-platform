@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth/current-user";
 import Link from "next/link";
 import {
   approveConsultant,
@@ -57,16 +58,20 @@ export default async function AdminConsultantsPage({
 }: {
   searchParams: Promise<{ error?: string; updated?: string; partnerId?: string; section?: string; managerId?: string; leaderId?: string }>;
 }) {
+  const admin = await requireRole("COMPANY_ADMIN");
+  if (!admin.companyId || !admin.isActive || admin.status !== "ACTIVE") return null;
   const params = await searchParams;
   const [pendingConsultants, partners] = await Promise.all([
     prisma.user.findMany({
       where: {
+        companyId: admin.companyId,
         requestedRole: { in: ["CONSULTANT", "GROUP_LEADER"] },
         status: "PENDING_APPROVAL"
       },
       orderBy: { createdAt: "desc" }
     }),
     prisma.partnerProfile.findMany({
+      where: { companyId: admin.companyId },
       include: {
         user: true,
         managers: {

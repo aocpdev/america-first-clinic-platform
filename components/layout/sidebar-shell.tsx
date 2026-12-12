@@ -41,6 +41,11 @@ export async function SidebarShell({
     const agentIndex = nav.findIndex(item => item.href === "/admin/consultants");
     nav.splice(agentIndex >= 0 ? agentIndex + 1 : nav.length, 0, { href: "/admin/affiliates", label: "Affiliates" });
   }
+  if (process.env.PORTAL_PARTNER_CATALOG === "true" && user?.isActive && user.status === "ACTIVE" &&
+      (user.role === "COMPANY_ADMIN" || user.role === "SUPER_ADMIN") && nav.some(item => item.href === "/admin/products")) {
+    nav = [...nav];
+    nav.splice(nav.findIndex(item => item.href === "/admin/products") + 1, 0, { href: "/admin/partner-catalog", label: "Partner pricing" });
+  }
   const activeName = user ? [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.email : "";
   const realName = realUser ? [realUser.firstName, realUser.lastName].filter(Boolean).join(" ").trim() || realUser.email : "";
   const impersonationTargets = realUser

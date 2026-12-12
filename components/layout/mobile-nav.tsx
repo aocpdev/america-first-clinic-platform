@@ -31,6 +31,7 @@ const iconByLabel = {
   Pipeline: Columns3,
   Orders: ClipboardList,
   Products: Boxes,
+  "Partner pricing": BriefcaseBusiness,
   Customers: Users,
   Agents: BriefcaseBusiness,
   Commissions: HandCoins,

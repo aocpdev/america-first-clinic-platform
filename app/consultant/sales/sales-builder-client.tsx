@@ -1,5 +1,6 @@
 "use client";
 
+import { previewCoupon } from "@/app/sales/preview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, ChevronDown, Home, Info, Link2, Search, ShieldCheck, ShoppingBag, UserPlus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +46,8 @@ type ProductOption = {
   description: string;
   categoryName: string;
   priceCents: number;
-  internalCostCents: number;
+  internalCostCents?: number;
+  partnerPriceCents?: number | null;
   estimatedCommissionCents: number;
   imageUrl: string | null;
   imageAlt: string | null;
@@ -84,6 +86,8 @@ type SalesBuilderClientProps = {
   products: ProductOption[];
   discounts?: DiscountOption[];
   canCreateOrders: boolean;
+  catalogRevision?: number;
+  privatePricing?: boolean;
   setupMessage?: string;
   createdOrderId?: string;
   error?: string;
@@ -103,6 +107,10 @@ const errorCopy: Record<string, string> = {
   duplicate_customer_contact: "This email or phone already belongs to another customer. Select the existing customer before creating the order.",
   customer_not_assigned: "That customer is not assigned to your consultant account.",
   customer_qualiphy_required: "This customer needs first name, last name, phone, date of birth, birth sex, and state before creating an order.",
+  catalog_suspended: "Ordering is paused for this partner.",
+  catalog_changed: "Prices or terms changed. Refresh the page and review your order before continuing.",
+  catalog_state: "This partner cannot ship to the selected destination.",
+  catalog_shares: "Please ask an administrator to review the pricing and commission terms.",
   invalid_products: "One or more selected products are no longer active.",
   invalid_shipping_address: "Shipping address is required before collecting payment or sending an invoice.",
   invalid_discount: "That discount code is not active or does not exist.",
@@ -231,6 +239,8 @@ export function SalesBuilderClient({
   customers,
   products,
   discounts = [],
+  catalogRevision = 0,
+  privatePricing = false,
   canCreateOrders,
   setupMessage,
   createdOrderId,
@@ -288,7 +298,21 @@ export function SalesBuilderClient({
     (sum, line) => sum + line.product.estimatedCommissionCents * line.quantity,
     0
   );
-  const appliedDiscount = useMemo(() => {
+  const [result, setResult] = useState<{ key: string; preview: Awaited<ReturnType<typeof previewCoupon>> } | null>(null);
+  const requestKey = privatePricing && couponCode.trim() && selectedLines.length ?
+    JSON.stringify([couponCode, selectedLines.map(({ product, quantity }) => ({ productId: product.id, quantity }))]) : "";
+  useEffect(() => {
+    if (!requestKey) return;
+    let current = true;
+    const id = setTimeout(async () => {
+      const [code, lines] = JSON.parse(requestKey);
+      const preview = await previewCoupon(code, lines).catch(() => null);
+      if (current) setResult({ key: requestKey, preview });
+    }, 350);
+    return () => { current = false; clearTimeout(id); };
+  }, [requestKey]);
+  const checking = Boolean(requestKey && result?.key !== requestKey);
+  const localDiscount = useMemo(() => {
     const code = normalizeDiscountCode(couponCode);
     if (!code || selectedLines.length === 0) return null;
 
@@ -309,22 +333,22 @@ export function SalesBuilderClient({
         productId: line.product.id,
         categoryName: line.product.categoryName,
         priceCents: line.product.priceCents,
-        internalCostCents: line.product.internalCostCents,
+        internalCostCents: line.product.internalCostCents!,
         quantity: line.quantity
       }))
     );
   }, [couponCode, discounts, selectedLines]);
+  const appliedDiscount = privatePricing ? (result?.key === requestKey ? result.preview : null) : localDiscount;
   const discountCents = appliedDiscount?.discountCents ?? 0;
   const orderTotalCents = appliedDiscount?.totalCents ?? subtotalCents;
   const discountFundingStrategy = appliedDiscount
     ? normalizeDiscountFundingStrategy(appliedDiscount.discount.fundingStrategy, appliedDiscount.discount.affectsCommissions)
     : "ORIGINATOR_FUNDED";
-  const preDiscountGrossMarginCents = appliedDiscount
-    ? Math.max(0, appliedDiscount.subtotalCents - appliedDiscount.internalCostCents)
-    : 0;
-  const sharedPoolCommissionCents = appliedDiscount && preDiscountGrossMarginCents > 0
-    ? Math.max(0, Math.round((consultantCommissionCents * appliedDiscount.commissionableMarginCents) / preDiscountGrossMarginCents))
-    : consultantCommissionCents;
+  const preDiscountGrossMarginCents = localDiscount ? localDiscount.subtotalCents - localDiscount.internalCostCents : 0;
+  const sharedPoolCommissionCents = appliedDiscount && "sharedEstimate" in appliedDiscount ? appliedDiscount.sharedEstimate :
+    localDiscount && preDiscountGrossMarginCents > 0
+      ? Math.max(0, Math.round(consultantCommissionCents * localDiscount.commissionableMarginCents / preDiscountGrossMarginCents))
+      : consultantCommissionCents;
   const commissionPreview = commissionPreviewForDiscount({
     commissionCents: consultantCommissionCents,
     discountCents,
@@ -537,6 +561,8 @@ export function SalesBuilderClient({
         onSubmit={saveSalesDraft}
         className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,360px)]"
       >
+        <input type="hidden" name="catalogRevision" value={catalogRevision} />
+        <input type="hidden" name="reviewedTotal" value={orderTotalCents} />
         <input type="hidden" name="customerMode" value={customerMode} />
         <input type="hidden" name="pipelineStage" value="AWAITING_PAYMENT" />
         <input type="hidden" name="paymentWorkflow" value={paymentWorkflow} />
@@ -957,6 +983,7 @@ export function SalesBuilderClient({
                     <div className="mt-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                       <div className="min-w-0">
                         <p className="text-lg font-semibold text-clinic-navy">{formatCurrency(product.priceCents)}</p>
+                        {product.partnerPriceCents != null && <p className="text-sm text-slate-600">Your partner price {formatCurrency(product.partnerPriceCents)}</p>}
                         <p className="text-xs font-semibold text-emerald-700">
                           {formatCurrency(product.estimatedCommissionCents)} {productEstimateLabel}
                         </p>
@@ -1048,7 +1075,7 @@ export function SalesBuilderClient({
                   placeholder="Enter coupon"
                   className="mt-2 bg-white uppercase"
                 />
-                {couponInvalid ? (
+                {checking ? <p className="mt-2 text-xs text-slate-500" role="status">Checking discount…</p> : couponInvalid ? (
                   <p className="mt-2 text-xs font-semibold text-red-700">This code is not active for the selected items.</p>
                 ) : appliedDiscount ? (
                   <div className="mt-2 grid gap-1 text-xs font-semibold text-emerald-800">
@@ -1133,7 +1160,7 @@ export function SalesBuilderClient({
                 />
               </div>
 
-              <SubmitButton className="w-full" size="lg" pendingText="Creating order..." disabled={!canCreateOrders || selectedLines.length === 0}>
+              <SubmitButton className="w-full" size="lg" pendingText="Creating order..." disabled={!canCreateOrders || selectedLines.length === 0 || checking || couponInvalid}>
                 <CheckCircle2 className="h-4 w-4" />
                 {paymentWorkflow === "collect_payment" ? "Collect payment" : "Send invoice"}
               </SubmitButton>
@@ -1166,7 +1193,7 @@ export function SalesBuilderClient({
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">Items</p>
                 <p className="text-lg font-semibold text-clinic-ink">{selectedItemCount}</p>
               </div>
-              <SubmitButton className="col-span-2 h-12 rounded-2xl sm:col-span-1" size="lg" pendingText="Creating order..." disabled={!canCreateOrders || selectedLines.length === 0}>
+              <SubmitButton className="col-span-2 h-12 rounded-2xl sm:col-span-1" size="lg" pendingText="Creating order..." disabled={!canCreateOrders || selectedLines.length === 0 || checking || couponInvalid}>
                 <CheckCircle2 className="h-4 w-4" />
                 {paymentWorkflow === "collect_payment" ? "Collect payment" : "Send invoice"}
               </SubmitButton>

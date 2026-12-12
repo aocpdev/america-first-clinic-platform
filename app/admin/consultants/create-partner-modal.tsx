@@ -79,7 +79,7 @@ export function CreatePartnerModal() {
                   <Input name="password" type="password" minLength={8} placeholder="Minimum 8 characters" required />
                 </Field>
                 <Field label="Company">
-                  <Input name="companyName" placeholder="American First Healthcare" required />
+                  <Input name="companyName" placeholder="Company name" required />
                 </Field>
                 <Field label="Partner pool">
                   <div className="relative">
@@ -89,7 +89,7 @@ export function CreatePartnerModal() {
                       min="0"
                       max="100"
                       step="0.01"
-                      defaultValue="25"
+                      placeholder="Enter agreed rate"
                       className="pr-10"
                       required
                     />

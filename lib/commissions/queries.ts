@@ -22,6 +22,7 @@ export type CommissionLedgerEntry = {
   participantUserId: string | null;
   amountCents: number;
   grossMarginCents: number;
+  agencyFeeCents: number;
   commissionPoolCents: number;
   orderTotalCents: number;
   partnerProfileId: string | null;
@@ -203,6 +204,7 @@ export function mapCommissionSplit(split: CommissionSplitWithRelations): Commiss
     participantUserId: participant.userId,
     amountCents: split.amountCents,
     grossMarginCents: split.grossMarginCents,
+    agencyFeeCents: split.order.agencyFeeCents,
     commissionPoolCents: split.commissionPoolCents,
     orderTotalCents: split.order.totalCents,
     partnerProfileId: split.partnerProfileId,
@@ -254,7 +256,7 @@ async function attachPartnerBankSummaries(entries: CommissionLedgerEntry[]) {
 
 // Batch the heavy joins but keep all beneficiaries for each order, including
 // orders whose splits straddle two batches. Only retain the mapped entries.
-async function ledgerEntries(where: Prisma.CommissionSplitWhereInput) {
+async function ledgerEntries(where: Prisma.CommissionSplitWhereInput, admin = false) {
   const entries: CommissionLedgerEntry[] = [];
   let cursor: string | undefined;
   const size = 250;
@@ -263,7 +265,14 @@ async function ledgerEntries(where: Prisma.CommissionSplitWhereInput) {
       where, include: commissionSplitInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: size, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
     });
-    entries.push(...rows.map(mapCommissionSplit));
+    for (const row of rows) {
+      const entry = mapCommissionSplit(row);
+      if (!admin) {
+        entry.grossMarginCents = 0;
+        entry.agencyFeeCents = 0;
+      }
+      entries.push(entry);
+    }
     if (rows.length < size) return entries;
     cursor = rows[rows.length - 1].id;
   }
@@ -274,7 +283,7 @@ export async function getAdminCommissionLedger(companyId?: string | null, dateRa
   return attachPartnerBankSummaries(await ledgerEntries({
     companyId,
     order: { ...capturedOrderFilter(dateRange), companyId }
-  }));
+  }, true));
 }
 
 export async function getPartnerCommissionLedger(user: {

@@ -337,6 +337,7 @@ model ConsultantProfile {
 }
 
 model PartnerProfile {
+  catalogSettings PartnerSettings?
   id                   String               @id @default(uuid()) @db.Uuid
   userId               String               @unique @db.Uuid
   user                 User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -514,6 +515,7 @@ model ProductCategory {
 }
 
 model Product {
+  partnerProducts PartnerProduct[]
   id                     String                  @id @default(uuid()) @db.Uuid
   companyId              String                  @db.Uuid
   company                Company                 @relation(fields: [companyId], references: [id])
@@ -564,6 +566,7 @@ model Inventory {
 }
 
 model Order {
+  partnerTerms PartnerOrderTerms?
   id                         String               @id @default(uuid()) @db.Uuid
   companyId                  String               @db.Uuid
   company                    Company              @relation(fields: [companyId], references: [id])
@@ -1317,4 +1320,54 @@ model OnboardingStep {
   updatedAt   DateTime  @updatedAt
 
   @@unique([userId, key])
+}
+
+// No row is the legacy portal. A draft never enrolls an existing partner.
+model PartnerSettings {
+  partnerProfileId String @id @db.Uuid
+  partner PartnerProfile @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
+  companyId String @db.Uuid
+  revision Int @default(1)
+  status String @default("DRAFT")
+  slug String @unique
+  brandName String
+  accent String?
+  personLabel String?
+  partnerType String?
+  support String?
+  languages String[]
+  defaultLanguage String
+  states String[]
+  model String
+  poolBps Int?
+  discountIds String[] @db.Uuid
+  updatedAt DateTime @updatedAt
+  products PartnerProduct[]
+  @@index([companyId, status])
+}
+
+model PartnerProduct {
+  partnerProfileId String @db.Uuid
+  settings PartnerSettings @relation(fields: [partnerProfileId], references: [partnerProfileId], onDelete: Restrict)
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  active Boolean @default(false)
+  priceCents Int?
+  baseCents Int?
+  partnerRetailCents Int?
+  floorExtraCents Int @default(0)
+  updatedAt DateTime @updatedAt
+  @@id([partnerProfileId, productId])
+  @@index([productId])
+}
+
+model PartnerOrderTerms {
+  orderId String @id @db.Uuid
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  companyId String @db.Uuid
+  partnerProfileId String @db.Uuid
+  revision Int
+  snapshot Json
+  createdAt DateTime @default(now())
+  @@index([companyId, partnerProfileId, createdAt])
 }

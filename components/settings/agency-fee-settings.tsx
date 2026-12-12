@@ -1,3 +1,4 @@
+import { AGENCY_FEE_BPS } from "@/lib/discounts/calculations";
 import { BadgeDollarSign, ShieldCheck } from "lucide-react";
 import { updateAgencyFeeSettings } from "@/app/settings/actions";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +19,7 @@ function percentFromBps(bps: number) {
 
 export function AgencyFeeSettings({ setting }: { setting: AgencyFeeSetting }) {
   const enabled = setting?.isEnabled ?? false;
-  const feePercent = percentFromBps(setting?.feeBps ?? 1000);
+  const feePercent = percentFromBps(AGENCY_FEE_BPS);
   const accountId = setting?.stripeConnectedAccountId ?? "";
   const ready = enabled && accountId.startsWith("acct_");
 
@@ -30,7 +31,7 @@ export function AgencyFeeSettings({ setting }: { setting: AgencyFeeSetting }) {
             <Badge>Go Virtual Health only</Badge>
             <h2 className="mt-3 text-3xl font-semibold text-clinic-ink">Agency fee</h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-              Automatically transfer a private agency fee from captured Stripe payments. This is hidden from customers, agents, leaders, managers, and partners, and does not create a manual payout task.
+              Automatically transfer a private agency fee from captured Stripe payments. White-label partners see only the fee on their own markup. Customers never see a separate charge.
             </p>
           </div>
           <div className={`rounded-2xl border px-4 py-3 text-sm font-semibold ${ready ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
@@ -55,8 +56,8 @@ export function AgencyFeeSettings({ setting }: { setting: AgencyFeeSetting }) {
           <label className="flex items-start gap-3 rounded-3xl border border-border bg-white p-5">
             <input name="isEnabled" type="checkbox" defaultChecked={enabled} className="mt-1 size-4" />
             <span>
-              <span className="block font-semibold text-clinic-ink">Enable automatic agency fee</span>
-              <span className="text-sm leading-6 text-slate-500">When enabled, captured Stripe orders create an internal fee record and a Stripe transfer to the connected agency account automatically, using the post-discount margin basis.</span>
+              <span className="block font-semibold text-clinic-ink">Enable automatic Stripe transfers</span>
+              <span className="text-sm leading-6 text-slate-500">Every portal sale calculates the fee. This switch controls the transfer to the connected agency account after payment.</span>
             </span>
           </label>
 
@@ -71,9 +72,9 @@ export function AgencyFeeSettings({ setting }: { setting: AgencyFeeSetting }) {
               />
             </label>
             <label>
-              <span className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Agency fee percent</span>
+              <span className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Agency fee percent (fixed)</span>
               <input
-                name="feePercent"
+                readOnly
                 type="number"
                 min="0"
                 max="50"

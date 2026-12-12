@@ -1,3 +1,4 @@
+import { partnerCatalog, menuProducts } from "@/lib/partners/catalog";
 import { assignedScope } from "@/lib/orders/access";
 import { SalesBuilderClient } from "@/app/consultant/sales/sales-builder-client";
 import { createManagerOrder } from "@/app/sales/actions";
@@ -42,7 +43,8 @@ export default async function ManagerSalesPage({
     );
   }
 
-  const [customers, products, orders, discounts] = await Promise.all([
+  const catalog = await partnerCatalog(prisma, user.companyId!, managerProfile.partnerProfileId);
+  const [customers, products, orders] = await Promise.all([
     prisma.customer.findMany({
       where: assignedScope(user),
       include: {
@@ -75,10 +77,6 @@ export default async function ManagerSalesPage({
       },
       orderBy: { createdAt: "desc" },
       take: 100
-    }),
-    prisma.discount.findMany({
-      where: { companyId: user.companyId, active: true },
-      orderBy: { createdAt: "desc" }
     })
   ]);
 
@@ -114,14 +112,14 @@ export default async function ManagerSalesPage({
               isDefault: address.isDefault
             }))
           }))}
-          products={products.map((product) => ({
+          products={menuProducts(catalog, products).map((product) => ({
             id: product.id,
             title: product.title,
             description: product.description,
             categoryName: product.category.name,
             priceCents: product.priceCents,
-            internalCostCents: product.internalCostCents,
-            estimatedCommissionCents: managerCommissionPerUnit(
+            partnerPriceCents: null,
+            estimatedCommissionCents: product.poolCents !== null ? Math.round(product.poolCents * managerProfile.commissionBps / 10000) : managerCommissionPerUnit(
               product.priceCents,
               product.internalCostCents,
               managerProfile.partnerProfile.commissionBps,
@@ -133,25 +131,7 @@ export default async function ManagerSalesPage({
             supportsSubscription: product.supportsSubscription,
             salesGuide: extractProductSalesGuide(product.metadata)
           }))}
-          discounts={discounts.map((discount) => ({
-            id: discount.id,
-            name: discount.name,
-            code: discount.code,
-            discountType: discount.discountType,
-            valueBps: discount.valueBps,
-            amountCents: discount.amountCents,
-            minSubtotalCents: discount.minSubtotalCents,
-            ownerProtectedProfitCents: discount.ownerProtectedProfitCents,
-            affectsCommissions: discount.affectsCommissions,
-            fundingStrategy: discount.fundingStrategy,
-            productIds: discount.productIds,
-            categoryNames: discount.categoryNames,
-            startsAt: discount.startsAt?.toISOString() ?? null,
-            endsAt: discount.endsAt?.toISOString() ?? null,
-            maxRedemptions: discount.maxRedemptions,
-            redemptionCount: discount.redemptionCount,
-            active: discount.active
-          }))}
+          privatePricing catalogRevision={catalog?.revision ?? 0}
           canCreateOrders
           createOrderAction={createManagerOrder}
           commissionLabel="Manager earnings"

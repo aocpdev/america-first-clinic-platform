@@ -1195,13 +1195,14 @@ export async function createPartnerByAdmin(formData: FormData) {
   const password = formValue(formData, "password");
   const phone = normalizePhoneToE164(formValue(formData, "phone"));
   const companyName = formValue(formData, "companyName");
-  const commissionBps = bpsFromPercentInput(formValue(formData, "commissionPercent"), 2500);
-
-  if (!firstName || !lastName || !email || password.length < 8 || !companyName) {
+  const rate = formValue(formData, "commissionPercent");
+  const commissionBps = Math.round(Number(rate) * 100);
+  if (!admin.companyId || !admin.isActive || admin.status !== "ACTIVE" || !/^\d+(\.\d{1,2})?$/.test(rate) || commissionBps > 10000 ||
+      !firstName || !lastName || !email || password.length < 8 || !companyName) {
     redirect("/admin/consultants?error=invalid_partner");
   }
 
-  const company = await getGoVirtualHealthCompany();
+  const company = { id: admin.companyId };
   await assertUniqueUserContact({ email, phone, redirectPath: "/admin/consultants" });
   const adminClient = createSupabaseAdminClient();
   const { data, error } = await adminClient.auth.admin.createUser({
@@ -1253,7 +1254,7 @@ export async function createPartnerByAdmin(formData: FormData) {
       }
     });
 
-    await tx.partnerProfile.upsert({
+    const partner = await tx.partnerProfile.upsert({
       where: { userId: partnerUser.id },
       update: { companyId: company.id, displayName, companyName, commissionBps },
       create: {
@@ -1264,6 +1265,15 @@ export async function createPartnerByAdmin(formData: FormData) {
         commissionBps
       }
     });
+
+    if (process.env.PORTAL_PARTNER_CATALOG === "true") {
+      // New partners start closed. Enrolling existing partners is always explicit.
+      await tx.partnerSettings.create({ data: {
+        partnerProfileId: partner.id, companyId: company.id, status: "SUSPENDED",
+        brandName: companyName, slug: partner.id, model: "COMMISSION", poolBps: commissionBps,
+        states: [], languages: ["en"], defaultLanguage: "en", discountIds: []
+      } });
+    }
 
     await tx.auditLog.create({
       data: {

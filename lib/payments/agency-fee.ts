@@ -1,3 +1,4 @@
+import { AGENCY_FEE_BPS, agencyFeeFromMarginCents } from "@/lib/discounts/calculations";
 import type { Order, Prisma } from "@prisma/client";
 import Stripe from "stripe";
 import { z } from "zod";
@@ -14,15 +15,16 @@ const operation = z.object({
 export async function prepareAgencyFee(tx: Prisma.TransactionClient, order: Order, paymentIntentId: string, livemode: boolean) {
   if (order.agencyFeeTransferId || await tx.agencyFeeTransaction.findFirst({ where: { orderId: order.id } })) return;
   const setting = await tx.agencyFeeSetting.findUnique({ where: { companyId: order.companyId } });
-  const feeBps = setting?.feeBps ?? 0;
+  // The destination controls transfers only. Existing transfer rows keep their original amounts.
+  const feeBps = AGENCY_FEE_BPS;
   const sourceAmountCents = Math.max(0, order.grossMarginCents);
-  const amountCents = Math.round(sourceAmountCents * feeBps / 10000);
+  const amountCents = agencyFeeFromMarginCents(sourceAmountCents, feeBps);
   const evidence = operation.safeParse({ source: "portal_v1", livemode, paymentIntentId, destination: setting?.stripeConnectedAccountId });
-  const status = !setting?.isEnabled ? "NOT_APPLICABLE"
-    : !evidence.success || setting.basis !== "GROSS_MARGIN" || feeBps < 0 || feeBps > 10000 ? "CONFIGURATION_REQUIRED"
-    : amountCents > 0 ? "PENDING" : "NOT_APPLICABLE";
+  const status = !amountCents ? "NOT_APPLICABLE" : !setting?.isEnabled ? "CONFIGURATION_REQUIRED"
+    : !evidence.success || setting.basis !== "GROSS_MARGIN" ? "CONFIGURATION_REQUIRED"
+    : "PENDING";
   await tx.order.update({ where: { id: order.id }, data: {
-    agencyFeeCents: status === "PENDING" ? amountCents : 0, agencyFeeBps: feeBps, agencyFeeStatus: status
+    agencyFeeCents: amountCents, agencyFeeBps: feeBps, agencyFeeStatus: status
   } });
   if (status !== "PENDING" || !evidence.success) return;
   await tx.agencyFeeTransaction.create({ data: {

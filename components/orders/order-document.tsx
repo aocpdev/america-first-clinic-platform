@@ -10,16 +10,12 @@ import { OrderStageForm } from "@/components/orders/order-stage-form";
 import { OrderTrackingForm } from "@/components/orders/order-tracking-form";
 import { ORDER_PROGRESS_STAGES, orderPipelineDescription, orderPipelineLabel } from "@/lib/sales/pipeline";
 import { carrierLabel, carrierTrackingUrl } from "@/lib/orders/tracking";
-import { currency } from "@/lib/utils";
+import { formatCurrency as money } from "@/lib/products/catalog";
 import { invoiceShortUrl } from "@/lib/payments/short-links";
 import { agencyFeeStatusLabel, type OrderListRecord } from "@/lib/orders/queries";
 import { normalizeDiscountFundingStrategy, type DiscountFundingStrategy } from "@/lib/discounts/calculations";
 
 type DocumentMode = "admin" | "partner" | "manager" | "group_leader" | "consultant";
-
-function money(cents: number) {
-  return currency(cents / 100);
-}
 
 function personName(person: { firstName: string | null; lastName: string | null; email?: string }) {
   return [person.firstName, person.lastName].filter(Boolean).join(" ").trim() || person.email || "Unassigned";
@@ -126,10 +122,12 @@ function discountDetails(order: OrderListRecord) {
 export function OrderDocument({
   order,
   mode,
+  partnerSummary,
   variant
 }: {
   order: OrderListRecord;
   mode: DocumentMode;
+  partnerSummary?: { baseCents: number; markupCents: number; feeBps: number; partnerFeeCents: number };
   variant: "internal" | "receipt";
 }) {
   const isReceipt = variant === "receipt";
@@ -459,7 +457,7 @@ export function OrderDocument({
                   <>
                     <div className="flex justify-between"><span className="text-slate-500">Gross margin</span><span className="font-semibold text-clinic-ink">{money(order.grossMarginCents)}</span></div>
                     {isAdminDirectSale ? (
-                      <div className="flex justify-between"><span className="text-slate-500">Go Virtual Health direct profit</span><span className="font-semibold text-emerald-700">{money(order.grossMarginCents)}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">Go Virtual Health direct profit</span><span className="font-semibold text-emerald-700">{money(order.grossMarginCents - order.agencyFeeCents)}</span></div>
                     ) : (
                       <div className="flex justify-between"><span className="text-slate-500">Commission pool</span><span className="font-semibold text-clinic-ink">{money(order.commissionPoolCents)}</span></div>
                     )}
@@ -473,6 +471,12 @@ export function OrderDocument({
                     </div>
                   </>
                 ) : null}
+                {mode === "partner" && partnerSummary && <>
+                  <div className="flex justify-between"><span>Your partner price</span><b>{money(partnerSummary.baseCents)}</b></div>
+                  <div className="flex justify-between"><span>Your markup</span><b>{money(partnerSummary.markupCents)}</b></div>
+                  <div className="flex justify-between"><span>Agency fee ({partnerSummary.feeBps / 100}%)</span><b>−{money(partnerSummary.partnerFeeCents)}</b></div>
+                  <div className="flex justify-between border-t border-border pt-3"><span>Team pool</span><b>{money(partnerSummary.markupCents - partnerSummary.partnerFeeCents)}</b></div>
+                </>}
                 {!isAdminDirectSale && canSeePartnerProfit ? <div className="flex justify-between"><span className="text-slate-500">Partner profit</span><span className="font-semibold text-clinic-navy">{money(partnerProfitCents)}</span></div> : null}
                 {!isAdminDirectSale && canSeeManagerProfit ? <div className="flex justify-between"><span className="text-slate-500">Manager earnings</span><span className="font-semibold text-clinic-navy">{money(managerProfitCents)}</span></div> : null}
                 {!isAdminDirectSale && canSeeLeaderProfit ? <div className="flex justify-between"><span className="text-slate-500">Leader profit</span><span className="font-semibold text-clinic-navy">{money(leaderProfitCents)}</span></div> : null}

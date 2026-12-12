@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { updateRetailPrice } from "./pricing";
+import { agencyFeeFromMarginCents } from "@/lib/discounts/calculations";
+import { useMemo, useState, useTransition } from "react";
 import { Activity, DollarSign, Eye, Package, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { formatCurrency, formatPercentBps } from "@/lib/products/catalog";
+import { formatCurrency } from "@/lib/products/catalog";
 
 type PartnerProduct = {
   id: string;
@@ -14,8 +16,8 @@ type PartnerProduct = {
   sku: string;
   categoryName: string;
   priceCents: number;
-  internalCostCents: number;
-  marginBps: number;
+  partnerPriceCents: number | null;
+  pricing?: { revision: number; minimum: number; feeBps: number };
   active: boolean;
   supportsSubscription: boolean;
   supportsRecurring: boolean;
@@ -32,6 +34,41 @@ type PartnerProduct = {
     callNotes: string;
   };
 };
+
+function RetailEditor({ product }: { product: PartnerProduct }) {
+  const [price, setPrice] = useState((product.priceCents / 100).toFixed(2));
+  const [message, setMessage] = useState("");
+  const [pending, start] = useTransition();
+  if (!product.pricing || product.partnerPriceCents === null) return null;
+  const { minimum, revision, feeBps } = product.pricing;
+  const cents = Math.round(Number(price) * 100);
+  const valid = /^\d+(\.\d{1,2})?$/.test(price) && cents >= minimum && cents <= 2147483647;
+  const markup = cents - product.partnerPriceCents;
+  const fee = agencyFeeFromMarginCents(markup, feeBps);
+  return <form className="space-y-3 rounded-2xl border border-border p-4 text-sm" onSubmit={e => {
+    e.preventDefault();
+    if (!valid) return;
+    start(async () => {
+      const saved = await updateRetailPrice(product.id, revision, cents).catch(() => false);
+      setMessage(saved ? "Price saved for future orders." : "Price could not be saved. Refresh and review the minimum.");
+    });
+  }}>
+    <label className="block font-semibold">Set patient price ($)
+      <input value={price} onChange={e => { setPrice(e.target.value); setMessage(""); }} inputMode="decimal"
+        className="mt-2 h-11 w-full rounded-xl border border-border px-3 text-base" />
+    </label>
+    <p className="text-slate-600">Your partner price {formatCurrency(product.partnerPriceCents)}</p>
+    <p className={valid ? "text-slate-600" : "text-red-700"}>Minimum patient price {formatCurrency(minimum)}</p>
+    {valid && <div className="space-y-1">
+      <p className="flex justify-between">Your markup <b>{formatCurrency(markup)}</b></p>
+      <p className="flex justify-between">Agency fee ({feeBps / 100}%) <b>−{formatCurrency(fee)}</b></p>
+      <p className="flex justify-between text-emerald-800">Team pool <b>{formatCurrency(markup - fee)}</b></p>
+      <p className="text-xs text-slate-500">Before discounts and team splits.</p>
+    </div>}
+    <Button className="w-full" type="submit" disabled={pending || !valid || product.priceCents === cents}>{pending ? "Saving…" : "Save patient price"}</Button>
+    <p role="status">{message}</p>
+  </form>;
+}
 
 function DetailBlock({ title, items }: { title: string; items: string[] }) {
   return (
@@ -98,7 +135,7 @@ export function PartnerProductsClient({
             <Badge className="border-blue-100 bg-blue-50 text-clinic-navy">Partner catalog</Badge>
             <h2 className="mt-4 text-2xl font-semibold text-clinic-ink">Product visibility</h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-              Review active catalog items, pricing, margin, and product details. Sales figures only include agents assigned to your partner profile.
+              Review product details and patient pricing. Your agreed partner price appears alongside the patient price when available.
             </p>
           </div>
         </div>
@@ -132,19 +169,15 @@ export function PartnerProductsClient({
                     </div>
                     <Eye className="mt-1 h-4 w-4 shrink-0 text-slate-400 transition group-hover:text-clinic-navy" />
                   </div>
-                  <div className="mt-4 grid grid-cols-3 gap-3 rounded-2xl bg-clinic-mist p-3 text-sm">
+                  <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-clinic-mist p-3 text-sm">
                     <div>
-                      <p className="text-xs text-slate-500">Price</p>
+                      <p className="text-xs text-slate-500">Patient price</p>
                       <p className="font-semibold text-clinic-ink">{formatCurrency(product.priceCents)}</p>
                     </div>
-                    <div>
-                      <p className="text-xs text-slate-500">Cost</p>
-                      <p className="font-semibold text-clinic-ink">{formatCurrency(product.internalCostCents)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500">Margin</p>
-                      <p className="font-semibold text-clinic-navy">{formatPercentBps(product.marginBps)}</p>
-                    </div>
+                    {product.partnerPriceCents !== null && <div>
+                      <p className="text-xs text-slate-500">Your partner price</p>
+                      <p className="font-semibold text-clinic-navy">{formatCurrency(product.partnerPriceCents)}</p>
+                    </div>}
                   </div>
                 </div>
               </button>
@@ -159,7 +192,7 @@ export function PartnerProductsClient({
       </section>
 
       {selectedProduct ? (
-        <div className="fixed inset-0 z-50 flex items-end bg-clinic-navy/30 p-0 backdrop-blur-sm sm:items-center sm:p-6">
+        <div role="dialog" aria-modal="true" aria-label="Product details" className="fixed inset-0 z-[60] flex items-end bg-clinic-navy/30 p-0 backdrop-blur-sm sm:items-center sm:p-6">
           <div className="mx-auto max-h-[92vh] w-full max-w-5xl overflow-hidden rounded-t-3xl border border-white/70 bg-white shadow-[0_24px_80px_rgba(7,55,99,0.18)] sm:rounded-3xl">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
@@ -178,7 +211,7 @@ export function PartnerProductsClient({
             <div className="grid max-h-[calc(92vh-82px)] gap-6 overflow-y-auto p-5 lg:grid-cols-[320px_1fr]">
               <div className="space-y-4">
                 <div className="overflow-hidden rounded-3xl border border-border bg-clinic-mist">
-                  <div className="aspect-square">
+                  <div className={selectedProduct.image ? "aspect-square" : "h-16"}>
                     {selectedProduct.image ? (
                       <img src={selectedProduct.image.url} alt={selectedProduct.image.alt ?? selectedProduct.title} className="h-full w-full object-cover" />
                     ) : (
@@ -186,21 +219,18 @@ export function PartnerProductsClient({
                     )}
                   </div>
                 </div>
+                <RetailEditor key={selectedProduct.id} product={selectedProduct} />
                 <div className="rounded-2xl border border-border bg-clinic-mist p-4">
                   <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Commercial summary</p>
                   <div className="mt-4 grid grid-cols-2 gap-4 text-sm">
                     <div>
-                      <p className="text-slate-500">Price</p>
+                      <p className="text-slate-500">Patient price</p>
                       <p className="font-semibold text-clinic-ink">{formatCurrency(selectedProduct.priceCents)}</p>
                     </div>
-                    <div>
-                      <p className="text-slate-500">Internal cost</p>
-                      <p className="font-semibold text-clinic-ink">{formatCurrency(selectedProduct.internalCostCents)}</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-500">Gross margin</p>
-                      <p className="font-semibold text-clinic-navy">{formatPercentBps(selectedProduct.marginBps)}</p>
-                    </div>
+                    {!selectedProduct.pricing && selectedProduct.partnerPriceCents !== null && <div>
+                      <p className="text-xs text-slate-500">Your partner price</p>
+                      <p className="font-semibold text-clinic-navy">{formatCurrency(selectedProduct.partnerPriceCents)}</p>
+                    </div>}
                     <div>
                       <p className="text-slate-500">Partner sales</p>
                       <p className="font-semibold text-clinic-ink">{formatCurrency(selectedProduct.attributedRevenueCents)}</p>

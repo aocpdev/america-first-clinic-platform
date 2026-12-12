@@ -39,6 +39,7 @@ function splitAmount(order: OrderListRecord, role: "PARTNER" | "MANAGER" | "GROU
 
 export function agencyFeeStatusLabel(status: string) {
   const labels: Record<string, string> = {
+    QUOTED: "Calculated · awaiting payment",
     CONFIGURATION_REQUIRED: "Needs setup",
     NOT_APPLICABLE: "Not applicable",
     PAID_MANUAL: "Paid manually",

@@ -1,3 +1,4 @@
+import { partnerCatalog, menuProducts } from "@/lib/partners/catalog";
 import { assignedScope } from "@/lib/orders/access";
 import { SalesBuilderClient } from "@/app/consultant/sales/sales-builder-client";
 import { createPartnerOrder } from "@/app/sales/actions";
@@ -39,7 +40,8 @@ export default async function PartnerSalesPage({
   });
   const effectivePartnerProfileId = partnerProfile?.id ?? groupLeaderProfile?.partnerProfileId ?? null;
 
-  const [customers, products, orders, discounts] = effectivePartnerProfileId
+  const catalog = await partnerCatalog(prisma, user.companyId!, effectivePartnerProfileId);
+  const [customers, products, orders] = effectivePartnerProfileId
     ? await Promise.all([
         prisma.customer.findMany({
           where: assignedScope(user),
@@ -85,13 +87,9 @@ export default async function PartnerSalesPage({
           },
           orderBy: { createdAt: "desc" },
           take: 100
-        }),
-        prisma.discount.findMany({
-          where: { companyId: user.companyId!, active: true },
-          orderBy: { createdAt: "desc" }
         })
       ])
-    : [[], [], [], []];
+    : [[], [], []];
 
   const totalRevenueCents = orders.reduce((sum, order) => sum + order.totalCents, 0);
   const partnerProfitCents = orders.reduce(
@@ -133,14 +131,14 @@ export default async function PartnerSalesPage({
                 isDefault: address.isDefault
               }))
             }))}
-            products={products.map((product) => ({
+            products={menuProducts(catalog, products).map((product) => ({
               id: product.id,
               title: product.title,
               description: product.description,
               categoryName: product.category.name,
               priceCents: product.priceCents,
-              internalCostCents: product.internalCostCents,
-              estimatedCommissionCents: commissionPoolPerUnit(
+              partnerPriceCents: user.role === "PARTNER" ? product.baseCents : null,
+              estimatedCommissionCents: product.poolCents !== null ? groupLeaderProfile ? Math.round(product.poolCents * groupLeaderProfile.commissionBps / 10000) : product.poolCents : commissionPoolPerUnit(
                 product.priceCents,
                 product.internalCostCents,
                 partnerProfile?.commissionBps ?? groupLeaderProfile?.partnerProfile.commissionBps ?? 2500,
@@ -152,25 +150,7 @@ export default async function PartnerSalesPage({
               supportsSubscription: product.supportsSubscription,
               salesGuide: extractProductSalesGuide(product.metadata)
             }))}
-            discounts={discounts.map((discount) => ({
-              id: discount.id,
-              name: discount.name,
-              code: discount.code,
-              discountType: discount.discountType,
-              valueBps: discount.valueBps,
-              amountCents: discount.amountCents,
-              minSubtotalCents: discount.minSubtotalCents,
-              ownerProtectedProfitCents: discount.ownerProtectedProfitCents,
-              affectsCommissions: discount.affectsCommissions,
-              fundingStrategy: discount.fundingStrategy,
-              productIds: discount.productIds,
-              categoryNames: discount.categoryNames,
-              startsAt: discount.startsAt?.toISOString() ?? null,
-              endsAt: discount.endsAt?.toISOString() ?? null,
-              maxRedemptions: discount.maxRedemptions,
-              redemptionCount: discount.redemptionCount,
-              active: discount.active
-            }))}
+            privatePricing catalogRevision={catalog?.revision ?? 0}
             canCreateOrders={Boolean(effectivePartnerProfileId)}
             createOrderAction={createPartnerOrder}
             commissionLabel="Profit generated"

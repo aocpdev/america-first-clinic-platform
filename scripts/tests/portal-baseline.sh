@@ -27,7 +27,10 @@ export DATABASE_URL="postgresql://portal_fixture:$password@127.0.0.1:$port/gvh_a
 export DIRECT_URL="$DATABASE_URL" RX_TEST_DATABASE_URL="$DATABASE_URL" AFFILIATE_TEST_DATABASE_URL="$DATABASE_URL"
 export NEXT_TELEMETRY_DISABLED=1 CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1
 # Historical migration replay is a separate release check. Only bootstrap this fresh cluster.
-node_modules/.bin/prisma db push --skip-generate
+# Apply the exact additive migration to a fresh pre-catalog schema.
+sed -e '/^  catalogSettings PartnerSettings?/d' -e '/^  partnerProducts PartnerProduct/d' -e '/^  partnerTerms PartnerOrderTerms?/d' -e '/^\/\/ No row is the legacy portal/,$d' prisma/schema.prisma > "$base/schema.prisma"
+node_modules/.bin/prisma db push --schema "$base/schema.prisma" --skip-generate
+psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f prisma/migrations/20261212121000_partner_catalog/migration.sql
 PGPASSWORD="$password" psql -X -q -U portal_fixture -h 127.0.0.1 -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f scripts/tests/rx-settlement-local.sql
 psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f scripts/tests/rx-acquisition-prototype.sql
 export NODE_OPTIONS="--require=./scripts/tests/portal-offline.cjs"
@@ -35,6 +38,7 @@ node --import tsx scripts/tests/affiliate-ui-fixture.ts
 # The customer isolation suite also needs an unrelated buyer with an order.
 result=0
 node --import tsx scripts/tests/portal-observations.ts || result=1
+node --import tsx scripts/tests/portal-pricing.ts || result=1
 node --import tsx --test --test-concurrency=1 lib/*/*.test.ts || result=1
 exit "$result"
 ISOLATED_RUN

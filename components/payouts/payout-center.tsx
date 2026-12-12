@@ -5,7 +5,8 @@ import { ArrowUpRight, BadgeCheck, Banknote, CheckCircle2, Clock3, Landmark, Loc
 import { sendPayout, sendRecipientPayout } from "@/app/payouts/actions";
 import type { CommissionLedgerEntry, CommissionLedgerScope } from "@/lib/commissions/queries";
 import type { PartnerCashRewardPayoutItem } from "@/lib/rewards/reward-engine";
-import { cn, currency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { formatCurrency as dollars } from "@/lib/products/catalog";
 import { matchesSearch, matchesSelect, normalizeFilters, RecordFilters, type RecordFiltersState } from "@/components/filters/record-filters";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -78,10 +79,6 @@ const rewardStatusClassName = {
   PAYOUT_PENDING: "border-amber-200 bg-amber-50 text-amber-700",
   PAYOUT_APPLIED: "border-emerald-200 bg-emerald-50 text-emerald-700"
 } as const;
-
-function dollars(cents: number) {
-  return currency(cents / 100);
-}
 
 function sum(entries: CommissionLedgerEntry[], predicate: (entry: CommissionLedgerEntry) => boolean = () => true) {
   return entries.reduce((total, entry) => total + (predicate(entry) ? entry.amountCents : 0), 0);
@@ -849,7 +846,8 @@ export function PayoutCenter({ entries, scope, filters, rewardPayouts = [], part
   const deferred = statusTotal("REJECTED");
   const grossMargin = uniqueOrderSum(entries, (entry) => entry.grossMarginCents);
   const partnerPool = uniqueOrderSum(entries, (entry) => entry.commissionPoolCents);
-  const companyNet = Math.max(grossMargin - partnerPool, 0);
+  const agencyFee = uniqueOrderSum(entries, (entry) => entry.agencyFeeCents);
+  const companyNet = grossMargin - partnerPool - agencyFee;
   const pendingRows = rows.filter((entry) => entry.status === "PENDING");
   const readyRows = rows.filter((entry) => entry.status === "APPROVED");
   const historyRows = rows.filter((entry) => entry.status === "PAID" || entry.status === "REJECTED").slice(0, 12);
@@ -938,6 +936,7 @@ export function PayoutCenter({ entries, scope, filters, rewardPayouts = [], part
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Company net before rewards</p>
                 <p className="text-2xl font-semibold text-emerald-700">{dollars(companyNet)}</p>
+                <p className="text-xs text-slate-500">After {dollars(agencyFee)} in agency fees</p>
               </div>
             </div>
           </Card>

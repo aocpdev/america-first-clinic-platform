@@ -3,7 +3,8 @@ import type { CommissionParticipantRole, CommissionStatus } from "@prisma/client
 import { ArrowUpRight, CheckCircle2, Clock3, DollarSign, FileText, WalletCards } from "lucide-react";
 
 import type { CommissionLedgerEntry, CommissionLedgerScope } from "@/lib/commissions/queries";
-import { cn, currency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { formatCurrency as dollars } from "@/lib/products/catalog";
 import { matchesSearch, matchesSelect, normalizeFilters, RecordFilters, type RecordFiltersState } from "@/components/filters/record-filters";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -43,10 +44,6 @@ function orderHref(scope: CommissionLedgerScope, orderId: string) {
   if (scope === "admin") return `/admin/orders/${orderId}`;
   if (scope === "consultant") return `/consultant/orders/${orderId}`;
   return `/partner/orders/${orderId}`;
-}
-
-function dollars(cents: number) {
-  return currency(cents / 100);
 }
 
 function sum(entries: CommissionLedgerEntry[], predicate: (entry: CommissionLedgerEntry) => boolean) {
@@ -287,7 +284,7 @@ export function CommissionLedger({ entries, scope, title, description, filters, 
   const rows = applyCommissionFilters(scopedRows, filters);
   const orderRows = groupCommissionOrders(rows);
   const metrics = metricsFor(scope, rows);
-  const showInternalColumns = scope === "admin" || scope === "partner";
+  const showInternalColumns = scope === "admin";
   const showTeamColumns = scope !== "consultant";
 
   return (
