@@ -1,11 +1,11 @@
-import { isWeightLossCategory } from "@/lib/products/rx-weight-loss";
+import { rxProductSelect } from "@/lib/products/rx-catalog";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/current-user";
 import { prisma } from "@/lib/db/prisma";
 import { US_STATE_OPTIONS } from "@/lib/locations/us-states";
 import { GVH_LOGO_SRC } from "@/lib/brand";
 import { publicStore, storesEnabled, type Store } from "@/lib/partners/store";
-import { rxShopProductWhere } from "@/lib/products/rx-telehealth";
+import { rxShopProductWhere, rxShopCategoryWhere } from "@/lib/products/rx-telehealth";
 import { Shop } from "@/components/partner-preview/shop";
 import { StoreLink } from "@/components/commissions/store-link";
 export const metadata = { title: "Shop evaluation", robots: { index: false, follow: false } };
@@ -16,11 +16,17 @@ export default async function Page({
 }) {
   const user = await requireRole("COMPANY_ADMIN");
   const companyId = user.companyId;
-  if (process.env.RX_STOREFRONT_ENABLED !== "true" || !companyId || user.status !== "ACTIVE" || !user.isActive) notFound();
+  if (
+    process.env.RX_STOREFRONT_ENABLED !== "true" ||
+    !companyId ||
+    user.status !== "ACTIVE" ||
+    !user.isActive
+  )
+    notFound();
   const { partner, lang } = await searchParams;
   let store: Store;
   if (partner) {
-    if(!storesEnabled())notFound();
+    if (!storesEnabled()) notFound();
     if (typeof partner !== "string" || !/^[a-f0-9-]{36}$/.test(partner)) notFound();
     const setting = await prisma.partnerSettings.findFirst({
       where: { companyId, partnerProfileId: partner, status: "ACTIVE", partner: { companyId } },
@@ -34,17 +40,10 @@ export default async function Page({
     const products = await prisma.product.findMany({
       where: {
         ...rxShopProductWhere(companyId),
-        category: { companyId, name: { not: "Clinical Services" } },
+        category: { companyId, ...rxShopCategoryWhere },
       },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        priceCents: true,
-        category: { select: { name: true } },
-        images: { select: { url: true }, orderBy: { sortOrder: "asc" }, take: 1 },
-      },
-      orderBy: { title: "asc" },
+      select: rxProductSelect,
+      orderBy: [{ title: "asc" }, { id: "asc" }],
     });
     store = {
       code: "overview",
@@ -60,33 +59,31 @@ export default async function Page({
       states: US_STATE_OPTIONS.map((o) => o.value),
       languages: ["en", "es"],
       language: "en",
-      items: products
-        .map((p) => ({
-          id: p.id,
-          title: p.title,
-          description: p.description,
-          category: p.category.name,
-          image: p.images[0]?.url ?? null,
-          price: p.priceCents,
-        }))
-        .sort((a, b) => Number(isWeightLossCategory(b.category)) - Number(isWeightLossCategory(a.category))),
+      items: products.map((p) => ({
+        id: p.id,
+        title: p.title,
+        description: p.description,
+        category: p.category.name,
+        image: p.images[0]?.url ?? null,
+        price: p.priceCents,
+      })),
     };
   }
   if (lang && store.languages.includes(lang)) store.language = lang;
-  const es = store.language === "es";
   return (
     <div data-clarity-mask="true">
-      <div className="flex flex-wrap justify-between gap-3 bg-amber-50 px-5 py-3 text-sm text-amber-950">
-        <a className="underline" href={storesEnabled()?"/admin/partner-catalog" + (partner ? "?partner=" + partner : ""):"/admin/dashboard"}>
-          ← {storesEnabled()?"Partner pricing":"Dashboard"}
+      <Shop store={store} internal>
+        <a
+          className="underline"
+          href={
+            storesEnabled()
+              ? "/admin/partner-catalog" + (partner ? "?partner=" + partner : "")
+              : "/admin/dashboard"
+          }
+        >
+          ← {storesEnabled() ? "Partner pricing" : "Dashboard"}
         </a>
-        <strong>
-          {es
-            ? "Evaluación interna · Sin cobros, órdenes ni consultas reales"
-            : "Internal preview · No charges, orders or real consultations"}
-        </strong>
-      </div>
-      <Shop store={store} internal />
+      </Shop>
       {partner && process.env.RX_LINKS_READY === "true" && (
         <StoreLink brand={store.brand} url={"https://rx.govirtualhealth.com/store/" + store.code.slice(1)} />
       )}

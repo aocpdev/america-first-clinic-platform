@@ -27,12 +27,10 @@ export default async function Page() {
   });
   return (
     <div data-clarity-mask="true">
-      <div className="flex flex-wrap justify-between gap-3 bg-amber-50 p-4 text-sm">
+      <Shop store={store} internal>
         <a href="/partner/branding">← Branding</a>
-        <strong>Private preview · No charges or orders</strong>
         <a href="#pricing">Edit prices ↓</a>
-      </div>
-      <Shop store={store} internal />
+      </Shop>
       <section id="pricing" className="mx-auto max-w-4xl px-5 py-12">
         <h2 className="text-2xl font-semibold">Preview prices</h2>
         <p className="my-4">

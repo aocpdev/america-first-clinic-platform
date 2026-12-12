@@ -537,7 +537,7 @@
 }
 @media (prefers-reduced-motion:reduce) { .rx-store *, .rx-store *::before, .rx-store *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; } }
 
-/* Go Virtual Health storefront. Partner themes live outside .rx-store. */
+/* Go Virtual Health storefront. Custom stores override these variables at their root. */
 .rx-store .rx-home-primary, .rx-store .rx-button-primary, .rx-store .rx-nav-cart > span {
   background:var(--rx-action); color:var(--rx-on-action); font-weight:600;
 }
@@ -597,3 +597,13 @@
 .rx-pay > h1 { margin-top:4px; }
 .rx-receipt .rx-cart-continue { margin-top:8px; }
 .rx-receipt form + form button { min-height:44px; text-decoration:underline; }
+
+.rx-glass-brand .rx-partner-logo, .rx-partner-name { max-width:min(25vw,160px); overflow-wrap:anywhere; object-position:left center; }
+.rx-partner-name { font-size:14px; line-height:1.15; }
+.rx-store[data-themed] .rx-glass-bar { background:color-mix(in srgb,var(--rx-surface) 90%,transparent); }
+.rx-store[data-themed] :is(.text-clinic-navy,.text-clinic-blue,.text-slate-500,.text-slate-400) { color:var(--rx-ink); }
+.rx-store[data-themed] .bg-clinic-mist { background:var(--rx-surface); }
+.rx-store[data-themed] .bg-clinic-navy { background:var(--rx-action); }
+@media(max-width:380px) {
+  .rx-store[data-themed] .rx-glass-login { padding-inline:10px; gap:4px; }
+}

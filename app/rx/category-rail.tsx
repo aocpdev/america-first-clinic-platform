@@ -20,7 +20,7 @@ const imagery: Record<string, string> = {
   "Weight Loss (GLP-1 & Metabolic)": "movement"
 };
 
-export function CategoryRail({ categories, base }: { categories: Category[]; base: string }) {
+export function CategoryRail({ categories, base, es = false }: { es?: boolean; categories: Category[]; base: string }) {
   const rail = useRef<HTMLUListElement>(null);
   const [position, setPosition] = useState({ start: 1, end: Math.min(4, categories.length), ...rxCarouselMetrics(4, categories.length, 0) });
   useEffect(() => {
@@ -52,7 +52,7 @@ export function CategoryRail({ categories, base }: { categories: Category[]; bas
   };
   if (!categories.length) return null;
   return <section id="categories" className="rx-focus-section" aria-labelledby="rx-focus-heading" aria-roledescription="carousel">
-    <div className="rx-focus-heading" data-rx-reveal><div><p className="rx-home-eyebrow">Discover your possibilities</p><h2 id="rx-focus-heading">Find your focus.</h2></div><Link href={`${base}/catalog#catalog`}>Explore all products <ArrowUpRight size={17} aria-hidden="true" /></Link></div>
+    <div className="rx-focus-heading" data-rx-reveal><div><p className="rx-home-eyebrow">{es ? "Descubre tus opciones" : "Discover your possibilities"}</p><h2 id="rx-focus-heading">{es ? "Elige tu objetivo." : "Find your focus."}</h2></div><Link href={`${base}/catalog#catalog`}>{es ? "Ver todos los productos" : "Explore all products"} <ArrowUpRight size={17} aria-hidden="true" /></Link></div>
     <ul ref={rail} id="rx-category-rail" className="rx-focus-rail" aria-label="Product categories" tabIndex={0} onKeyDown={event => {
       if (event.target !== event.currentTarget) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); move(event.key === "ArrowLeft" ? -1 : 1); }
@@ -63,7 +63,7 @@ export function CategoryRail({ categories, base }: { categories: Category[]; bas
     }}>
       {categories.map(category => <li key={category.id}><Link href={`${base}/catalog?category=${encodeURIComponent(category.id)}#catalog`} className="rx-focus-card">
         <div className="rx-focus-image"><Image src={`/rx/wellness/${imagery[category.name] ?? "balance"}-v1.webp`} alt="" fill sizes="(max-width: 540px) 76vw, (max-width: 850px) 45vw, 300px" /><span aria-hidden="true"><ArrowUpRight size={18} /></span></div>
-        <div className="rx-focus-caption"><h3>{category.name}</h3><p>{category._count.products} {category._count.products === 1 ? "product" : "products"}</p></div>
+        <div className="rx-focus-caption"><h3>{category.name}</h3><p>{category._count.products} {es ? (category._count.products === 1 ? "producto" : "productos") : category._count.products === 1 ? "product" : "products"}</p></div>
       </Link></li>)}
     </ul>
     <div className="rx-focus-controls">

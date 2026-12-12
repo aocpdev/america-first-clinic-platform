@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { StoreFooter } from "./store-footer";
 import { requireRxCompany, rxBasePath } from "@/lib/products/rx-catalog";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/db/prisma";
@@ -32,6 +31,6 @@ export default async function RxLayout({ children }: { children: React.ReactNode
     <StoreNavigation base={base} categories={orderRxCategories(categories)} cartCount={cart.items.reduce((sum, item) => sum + item.quantity, 0)} />
     {affiliate && <div className="border-b border-blue-100 bg-blue-50 px-4 py-3 text-center text-xs text-blue-950">Referred by {affiliate.displayName} · Referral saved for this browser.</div>}
     <main id="rx-main">{children}</main>
-    <footer className="mt-16 border-t border-slate-100 bg-clinic-mist"><div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6"><div><p className="text-lg font-semibold text-clinic-navy">Go Virtual Health RX</p><p className="mt-3 max-w-sm text-sm leading-6 text-slate-500">A simpler place to explore your next step in wellness.</p><p className="mt-4 text-xs leading-5 text-slate-400">Product availability and pricing are managed by Go Virtual Health.</p></div><nav aria-label="Store information" className="flex flex-wrap items-start gap-x-6 gap-y-2 text-sm text-clinic-navy sm:justify-end"><Link className="inline-flex min-h-11 items-center" href={`${base}/catalog#catalog`}>Shop all</Link><Link className="inline-flex min-h-11 items-center gap-1" href={`${base}/login`}>Customer account<ArrowUpRight className="h-3 w-3" aria-hidden="true" /></Link><a className="inline-flex min-h-11 items-center" href={`${base}/terms-of-service`}>Terms</a><a className="inline-flex min-h-11 items-center" href={`${base}/privacy-policy`}>Privacy</a></nav></div></footer>
+    <StoreFooter base={base} />
   </div>;
 }

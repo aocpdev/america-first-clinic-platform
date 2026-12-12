@@ -4,6 +4,9 @@ import { ArrowUpRight, Check, Copy, Globe2, Leaf, Upload, ShoppingBag, UserRound
 import { validPalette } from "@/lib/partners/brand-colors";
 import type { DnsRecord } from "@/lib/partners/brand-settings";
 import { saveBrand } from "./actions";
+import { StoreHero } from "@/app/rx/store-hero";
+import { storeTheme } from "@/components/partner-preview/theme";
+import "@/app/rx/rx-store.css";
 import css from "./editor.module.css";
 
 const messages: Record<string, string> = {
@@ -288,7 +291,7 @@ export function BrandEditor(p: Props) {
         </section>
         <aside>
           <small>Live preview</small>
-          <div className={css.preview}>
+          <div className={`rx-store ${css.preview}`} style={storeTheme(ok ? primary : p.primary, ok ? surface : p.surface)}>
             <div className={css.top}>
               {logo ? (
                 <img alt={p.name} src={logo} />
@@ -301,17 +304,7 @@ export function BrandEditor(p: Props) {
               <UserRound />
               <ShoppingBag />
             </div>
-            <div className={css.hero} style={{ backgroundColor: ok ? surface : p.surface }}>
-              <div>
-                Your wellness,
-                <br />
-                <em style={{ color: ok ? primary : p.primary }}>your way.</em>
-              </div>
-              <b style={{ backgroundColor: ok ? primary : p.primary }}>
-                Shop products <ArrowUpRight size={14} />
-              </b>
-            </div>
-            <img src="/rx/wellness/hero-v1.webp" alt="" />
+            <div inert><StoreHero base="#" /></div>
           </div>
         </aside>
       </div>
