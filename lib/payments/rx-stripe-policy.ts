@@ -34,9 +34,9 @@ export function rxCheckoutParameters(contract: RxPaymentContract, items: Array<{
     customer_email: email,
     // No destination_charge/application_fee_amount: the existing agency-fee transfer remains separate.
     payment_intent_data: { metadata }, metadata,
-    line_items: items.map(item => ({ quantity: item.quantity, price_data: { currency: "usd", unit_amount: item.unitAmount, tax_behavior: "inclusive", product_data: { name: item.name } } })),
-    success_url: `https://rx.govirtualhealth.com/account/orders/${contract.orderId}?checkout=complete`,
-    cancel_url: `https://rx.govirtualhealth.com/account/orders/${contract.orderId}?checkout=cancelled`
+    line_items: items.map(item => ({ quantity: item.quantity, price_data: { currency: "usd", unit_amount: item.unitAmount, tax_behavior: "inclusive", product_data: { name: "Go Virtual Health order" } } })),
+    success_url: `https://rx.govirtualhealth.com/checkout?order=${contract.orderId}&checkout=complete`,
+    cancel_url: `https://rx.govirtualhealth.com/checkout?order=${contract.orderId}&checkout=cancelled`
   };
 }
 

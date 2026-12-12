@@ -3,16 +3,17 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRxCompany } from "@/lib/products/rx-catalog";
 import { readCatalog } from "@/lib/products/catalog-reader";
 import { RX_HOST } from "@/lib/products/rx-routing";
-import { approvedBrowsingAffiliate, referralLandingInput, RX_REFERRAL_COOKIE } from "@/lib/referrals/rx-browsing-referral";
+import { resolveRxReferral } from "@/lib/referrals/rx-referral-service";
+import { referralLandingInput, RX_REFERRAL_COOKIE } from "@/lib/referrals/rx-browsing-referral";
 
 export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const noCache = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
   if (process.env.RX_REFERRALS_ENABLED !== "true") return new NextResponse("Referral links are not available yet.", { status: 404, headers: noCache });
   const company = await requireRxCompany();
-  const input = referralLandingInput(request.nextUrl.searchParams);
-  const affiliate = input && await approvedBrowsingAffiliate(prisma, company.id, input.code);
-  if (!input || !affiliate) return new NextResponse("This referral link is unavailable. Please request an updated link.", { status: 404, headers: noCache });
+  const input = referralLandingInput(request.nextUrl.searchParams,true);
+  const referral = input && await resolveRxReferral(prisma, company.id, input.code);
+  if (!input || referral?.status !== "RESOLVED") return new NextResponse("This referral link is unavailable. Please request an updated link.", { status: 404, headers: noCache });
   if (input.product) {
     const product = await readCatalog(company.id, (db, companyId) => db.product.findFirst({ where: { companyId, slug: input.product!, active: true }, select: { id: true } }));
     if (!product) return new NextResponse("This product is no longer available.", { status: 404, headers: noCache });

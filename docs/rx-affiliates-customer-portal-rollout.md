@@ -1,5 +1,15 @@
 # RX, affiliate program and customer portal rollout
 
+## Hosted checkout — December 2026
+
+The release uses `RX_CHECKOUT_RELEASE=hosted-v1` in addition to the storefront, referrals, customer portal, webhook and paid checkout switches. The older release notes below describe the pre-launch interlock. To pause new payments, disable `RX_PAID_CHECKOUT_ENABLED` and keep webhook processing enabled. Preserve these settings on future deployments.
+
+Guests enter their details without creating a login. Matching email, name, date of birth and phone allow an order without revealing existing data. Only a verified linked customer session can read saved addresses. An HTTP-only proof limits the payment status view to the browser that opened Stripe. An authenticated Stripe webhook on the portal is required for capture. Subscribe to checkout.session.completed, payment_intent.succeeded, checkout.session.expired and charge.refunded. The checkout does not schedule a consultation; the portal receives a new sale for clinical review. No additional charge for shipping or taxes. Promo codes are unavailable.
+
+For validation use the isolated RX integration suite, including guest repeat orders and expired unpaid sessions. Never use a real customer's payment method to exercise the flow.
+
+## Earlier rollout notes
+
 ### Customer-facing SMS consent — 2026-10-30 (local, not deployed)
 
 - Public privacy and terms include a distinct customer text program (orders, consultation scheduling and shipping), separate from partner updates. Both use the same mobile-information non-sharing restriction and optional-consent/STOP/HELP disclosures; legal operator is Go Virtual Health LLC per user direction.

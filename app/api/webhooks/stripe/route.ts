@@ -1,3 +1,4 @@
+import { closeExpiredRxOrder } from "@/lib/payments/rx-stripe-checkout";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/db/prisma";
@@ -260,6 +261,12 @@ export async function POST(request: Request) {
     if (!rxWebhookCanProcess()) return NextResponse.json({ error: "RX payment processing is awaiting release validation" }, { status: 503 });
     const config = stripeRuntimeConfigForEvent(event.livemode);
     try {
+      if (event.type === "checkout.session.expired") {
+        if (event.livemode !== event.data.object.livemode || !config.secretKey || !config.webhookSecret) throw new Error("RX_SESSION_MISMATCH");
+        new Stripe(config.secretKey).webhooks.constructEvent(payload, signature!, config.webhookSecret);
+        await closeExpiredRxOrder(prisma, event.data.object);
+        return NextResponse.json({received:true, status:"EXPIRED"});
+      }
       const status = await processRxStripeWebhook(prisma, payload, signature!, config, event.type, {
         transferAgencyFee: input => reconcileRxAgencyFee(prisma, input.orderId, config),
         reverseAgencyFee: input => reconcileRxAgencyFee(prisma, input.orderId, config),

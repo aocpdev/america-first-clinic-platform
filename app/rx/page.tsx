@@ -6,7 +6,7 @@ import { requireRxCompany, rxBasePath, rxProductSelect } from "@/lib/products/rx
 import { orderRxCategories } from "@/lib/products/rx-category-order";
 import { legacyHomeCatalogDestination } from "@/lib/products/rx-catalog-navigation";
 import { weightLossCatalogWhere } from "@/lib/products/rx-weight-loss";
-import { legacyAffiliateLanding } from "@/lib/referrals/rx-browsing-referral";
+import { shopReferralLanding } from "@/lib/referrals/rx-browsing-referral";
 import { StoreHero } from "./store-hero";
 import { CategoryRail } from "./category-rail";
 import { CatalogFeature } from "./catalog-feature";
@@ -18,7 +18,7 @@ export const metadata = { robots:{index:true,follow:true}, alternates:{canonical
 export default async function RxHome({ searchParams }: { searchParams: Promise<{ q?: string; category?: string; page?: string; ref?: string | string[] }> }) {
   const company = await requireRxCompany();
   const [params, base] = await Promise.all([searchParams, rxBasePath()]);
-  const landing = process.env.RX_REFERRALS_ENABLED === "true" && legacyAffiliateLanding(params.ref, base);
+  const landing = process.env.RX_REFERRALS_ENABLED === "true" && shopReferralLanding(params.ref, base);
   if (landing) redirect(landing);
   const catalogDestination = legacyHomeCatalogDestination(params, base);
   if (catalogDestination) redirect(catalogDestination);

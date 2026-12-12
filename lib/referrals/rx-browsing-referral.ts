@@ -10,10 +10,18 @@ export function legacyAffiliateLanding(ref: unknown, base: string, product?: str
   if (product) query.set("product", product);
   return `${base}/referral?${query}`;
 }
-export function referralLandingInput(params: URLSearchParams) {
+export function shopReferralLanding(ref:unknown, base:string, product?:string) {
+  if(typeof ref==="string" && !ref.startsWith("AF-") && /^[A-Za-z0-9_-]{3,64}$/.test(ref)){
+    const query=new URLSearchParams({ref});
+    if(product)query.set("product",product);
+    return base+"/referral?"+query;
+  }
+  return legacyAffiliateLanding(ref,base,product);
+}
+export function referralLandingInput(params: URLSearchParams, acceptAgent=false) {
   const code = params.get("ref");
   const product = params.get("product");
-  if (params.getAll("ref").length !== 1 || !code || !/^AF-[A-Z0-9-]{6,64}$/.test(code) ||
+  if (params.getAll("ref").length !== 1 || !code || !(/^AF-[A-Z0-9-]{6,64}$/.test(code) || (acceptAgent && !code.startsWith("AF-") && /^[A-Za-z0-9_-]{3,64}$/.test(code))) ||
       params.getAll("product").length > 1 || (product !== null && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product))) return null;
   return { code, product };
 }

@@ -1,3 +1,4 @@
+import { guestBuyer } from "./rx-guest";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -54,17 +55,21 @@ async function sellerAssignment(tx: Prisma.TransactionClient, seller: RxOwner) {
   return { fields, mode: modes[seller.role] };
 }
 
-/** Identity MUST come from verified customer-session, never form data. All records,
- * amounts and original-owner commissions commit together; no payment API call here. */
-export async function createRxCheckoutOrder(db: PrismaClient, identity: { companyId: string; customerId: string; userId: string },
+type Account = { companyId: string; customerId: string; userId: string };
+// Never accept customer IDs from guest form fields. Resolve the customer inside
+// the same transaction as inventory pricing, attribution and the order.
+export async function createRxCheckoutOrder(db: PrismaClient, buyer: Account | { companyId: string; guest: unknown },
   payload: unknown, referralCode: unknown) {
-  z.object({ companyId: z.string().uuid(), customerId: z.string().uuid(), userId: z.string().uuid() }).strict().parse(identity);
+  z.string().uuid().parse(buyer.companyId);
+  if (!("guest" in buyer)) z.object({ companyId: z.string().uuid(), customerId: z.string().uuid(), userId: z.string().uuid() }).strict().parse(buyer);
   const input = rxCheckoutIntentSchema.parse(payload);
   input.cart.items.sort((a, b) => a.productId.localeCompare(b.productId));
   const fingerprint = createHash("sha256").update(JSON.stringify({ cart: input.cart, shipping: input.shipping, expectedTotalCents: input.expectedTotalCents })).digest("hex");
   return db.$transaction(async tx => {
+    const guest = "guest" in buyer ? await guestBuyer(tx,buyer.companyId,buyer.guest) : null;
+    const identity = "guest" in buyer ? {companyId: buyer.companyId, customerId: guest!.id, userId:undefined} : buyer;
     await tx.$queryRaw`SELECT id FROM "Customer" WHERE id=${identity.customerId}::uuid AND "companyId"=${identity.companyId}::uuid FOR UPDATE`;
-    const customer = await tx.customer.findFirst({ where: { id: identity.customerId, companyId: identity.companyId, userId: identity.userId,
+    const customer = guest ?? await tx.customer.findFirst({ where: { id: identity.customerId, companyId: identity.companyId, userId: identity.userId,
       user: { id: identity.userId, companyId: identity.companyId, role: "CUSTOMER", isActive: true, status: "ACTIVE" } } });
     if (!customer) throw new Error("RX_VERIFIED_CUSTOMER_REQUIRED");
     smsConsentPhone(input, customer.phone);
@@ -110,6 +115,7 @@ export async function createRxCheckoutOrder(db: PrismaClient, identity: { compan
     if (!provider?.active || !provider.isDefault || !["test", "live"].includes(provider.mode)) throw new Error("RX_STRIPE_PROVIDER_REQUIRED");
     const grossMarginCents = Math.max(0, quote.publicQuote.totalCents - costs);
     const agencyFee = await rxAgencyFeeContract(tx, identity.companyId, grossMarginCents);
+    if (!agencyFee.enabled || agencyFee.feeBps !== 1000) throw new Error("RX_AGENCY_CONFIGURATION_REQUIRED");
     await tx.order.create({ data: { id: input.requestId, companyId: identity.companyId, customerId: customer.id, ...assignment.fields,
       subtotalCents: quote.publicQuote.subtotalCents, totalCents: quote.publicQuote.totalCents, shippingCents: 0, taxCents: 0, grossMarginCents,
       paymentProviderCode: "stripe", referralSource: RX_PAYMENT_SOURCE, orderPipelineStage: "AWAITING_PAYMENT", commissionStatus: "PENDING",

@@ -30,6 +30,6 @@ export default async function WeightLossPage() {
       {!products.length && <p className="rx-empty-catalog">Our weight management collection is being prepared. <Link href={`${base}/catalog#catalog`}>Explore the full catalog.</Link></p>}
     </section>
     <CareJourney /><ProductQuestions />
-    <section className="rx-landing-section"><div className="rx-final-cta"><p className="rx-eyebrow">Your next chapter</p><h2>Start with a little<br />more clarity.</h2><a className="rx-button-primary" href="#weight-options">Explore weight care <ArrowUpRight size={18} aria-hidden="true" /></a><p>Browse now. Online ordering is coming soon.</p></div></section>
+    <section className="rx-landing-section"><div className="rx-final-cta"><p className="rx-eyebrow">Your next chapter</p><h2>Start with a little<br />more clarity.</h2><a className="rx-button-primary" href="#weight-options">Explore weight care <ArrowUpRight size={18} aria-hidden="true" /></a><p>Shipping and taxes included.</p></div></section>
   </div>;
 }

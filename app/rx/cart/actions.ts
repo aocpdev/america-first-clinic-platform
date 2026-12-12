@@ -33,13 +33,11 @@ async function mutate(formData: FormData, operation: "add" | "set" | "remove") {
 export async function addToCart(formData: FormData) { return mutate(formData, "add"); }
 export async function setCartQuantity(formData: FormData) { return mutate(formData, "set"); }
 export async function removeCartItem(formData: FormData) { return mutate(formData, "remove"); }
-export async function applyCartCoupon(formData: FormData) {
+export async function removeCartCoupon() {
   const company = await requireRxCompany();
   const base = await rxBasePath();
-  const code = formData.get("coupon");
-  if (typeof code !== "string" || code.length > 64) redirect(`${base}/cart?notice=coupon#cart`);
   const cart = await readRxCart(company.id);
-  await saveRxCart({ ...cart, couponCode: code.trim() }, base);
+  await saveRxCart({ ...cart, couponCode: "" }, base);
   revalidatePath("/rx", "layout");
   redirect(`${base}/cart#cart`);
 }

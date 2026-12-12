@@ -18,7 +18,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
   const notice = typeof params.notice === "string" && Object.hasOwn(messages, params.notice) ? messages[params.notice] : undefined;
   return <section id="cart" className="rx-cart-page">
     <Link className="rx-cart-back" href={`${base}/catalog#catalog`}><ArrowLeft size={16} aria-hidden="true" />Back to the catalog</Link>
-    <p className="rx-home-eyebrow">Your selection</p><h1>Your cart.</h1><p className="rx-cart-intro">A considered next step. Review your products before continuing.</p>
+    <p className="rx-home-eyebrow">Your selection</p><h1>Your cart.</h1><p className="rx-cart-intro">Shipping and taxes are included in your total.</p>
     {notice && <p role="status" className="rx-cart-status">{notice}</p>}{view.warning && <p role="alert" className="rx-cart-warning">{view.warning}</p>}
     {!view.lines.length ? <div className="rx-cart-empty"><ShoppingBag size={36} strokeWidth={1.3} aria-hidden="true" /><h2>A little space for your next step.</h2><p>Your cart is empty. Explore the collection and find what interests you.</p><Link href={`${base}/catalog#catalog`} className="rx-home-primary">Explore the catalog <ArrowRight size={17} aria-hidden="true" /></Link></div> : <div className="rx-cart-grid">
       <div><ul className="rx-cart-lines">{view.lines.map(line => <li key={line.productId} className="rx-cart-line">

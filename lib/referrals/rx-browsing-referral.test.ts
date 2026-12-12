@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { referralLandingInput, approvedBrowsingAffiliate, legacyAffiliateLanding } from "./rx-browsing-referral";
+import { referralLandingInput, approvedBrowsingAffiliate, legacyAffiliateLanding, shopReferralLanding } from "./rx-browsing-referral";
 import { rxDestination } from "../products/rx-routing";
 
 test("landing validates codes, duplicate parameters and product paths", () => {
@@ -32,4 +32,11 @@ test("browsing lookup requires an approved affiliate in the configured company",
   assert.equal(calls, 0);
   assert.equal(await approvedBrowsingAffiliate(db, "company-a", "AF-ABC123"), null);
   assert.equal(calls, 1);
+});
+
+test("shop accepts agent links to the store and to products without sending them to affiliate lookup",()=>{
+  assert.equal(shopReferralLanding("AGENT123",""),"/referral?ref=AGENT123");
+  assert.equal(shopReferralLanding("AGENT123","","my-product"),"/referral?ref=AGENT123&product=my-product");
+  assert.deepEqual(referralLandingInput(new URLSearchParams("ref=AGENT123"),true),{code:"AGENT123",product:null});
+  assert.equal(referralLandingInput(new URLSearchParams("ref=AGENT123&ref=AF-ABC123"),true),null);
 });

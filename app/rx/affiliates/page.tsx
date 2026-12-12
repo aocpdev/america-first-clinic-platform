@@ -15,7 +15,7 @@ const steps = [
 const faqs = [
   ["Who can apply?", "Creators, gyms, trainers, artists, and people with an engaged community are welcome to apply. Every application is reviewed before access is granted."],
   ["How are commissions calculated?", "Your commission is a percentage of the eligible product margin, not the retail price. The admin manages product costs and program rates. Your account will show your assigned rate and estimated earnings; refunds, adjustments, and approval can affect payable amounts."],
-  ["What happens when a customer buys again?", "The planned checkout flow keeps the original referring affiliate or agent attached to the customer. A later referral link does not replace that relationship. Online ordering and paid commission processing are not open in this preview."],
+  ["What happens when a customer buys again?", "Checkout keeps the original referring affiliate or agent attached to the customer. A later referral link does not replace that relationship."],
   ["Does applying create my account?", "No. Applications are reviewed first. If approved, account verification and payout setup are separate steps. No bank information is requested on this page."],
   ["What customer information can I access?", "The affiliate workspace is designed for referral and earnings activity, not access to private patient records. Program guidance and approved product information must be followed when promoting products."]
 ];

@@ -20,7 +20,9 @@ test("hosted checkout uses stored totals and does not introduce another agency f
   assert.equal(params.line_items?.[0].price_data?.tax_behavior, "inclusive");
   assert.equal(params.line_items?.[0].price_data?.unit_amount, 22900);
   assert.equal(params.shipping_options, undefined);
-  assert.equal(params.success_url, `https://rx.govirtualhealth.com/account/orders/${contract.orderId}?checkout=complete`);
+  assert.ok(!JSON.stringify(params).includes("Admin product"));
+  assert.equal(params.cancel_url,`https://rx.govirtualhealth.com/checkout?order=${contract.orderId}&checkout=cancelled`);
+  assert.equal(params.success_url, `https://rx.govirtualhealth.com/checkout?order=${contract.orderId}&checkout=complete`);
   assert.throws(() => rxCheckoutParameters(contract, [{ name: "Changed price", unitAmount: 1, quantity: 1 }], "customer@example.test"), /TOTAL_MISMATCH/);
 });
 test("capture evidence rejects wrong amount, tenant, currency, status and mode", () => {
