@@ -1,4 +1,5 @@
 "use server";
+import { openVisit } from "@/lib/qualiphy/store-consultation";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -11,6 +12,7 @@ export async function accountLogin(
   code: string,
   lang: string,
   bag: boolean,
+  orderId: string | undefined,
   _previous: { sent?: string; failed?: boolean },
   form: FormData,
 ): Promise<{ sent?: string; failed?: boolean }> {
@@ -58,7 +60,10 @@ export async function accountLogin(
   } catch {
     return token === null ? { sent } : fail;
   }
-  redirect(storePath(code, lang) + (bag ? "&bag=1" : "&account=1"));
+  const order = z.string().uuid().safeParse(orderId);
+  redirect(
+    storePath(code, lang) + (bag ? "&bag=1" : "&account=1" + (order.success ? "&order=" + order.data : "")),
+  );
 }
 
 export async function accountLogout(code: string, lang: string) {
@@ -72,4 +77,15 @@ export async function accountLogout(code: string, lang: string) {
     jar.delete("gvh-store-guest");
   }
   redirect(storePath(code, lang));
+}
+
+export async function startVisit(code: string, id: string, demo: boolean) {
+  if (!accountsEnabled() || typeof code !== "string" || typeof demo !== "boolean") return null;
+  const client = await createStoreAuth();
+  const {
+    data: { user },
+  } = await client.auth.getUser();
+  const destination = await openVisit(code, id, user, demo);
+  if (destination && destination !== "demo") redirect(destination);
+  return destination;
 }

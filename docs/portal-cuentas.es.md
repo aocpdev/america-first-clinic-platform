@@ -21,3 +21,5 @@ La cuenta muestra seis pedidos por página, con los más recientes primero. Incl
 Ejecutar bash scripts/tests/portal-baseline.sh en el entorno local aislado. El archivo scripts/tests/portal-store.ts cubre activación, usuario equivocado, correo sin confirmar, cuenta inactiva, pago pendiente, vencimiento, partner distinto, acceso a pedidos ajenos, rastreo, recompra y reembolso simulado.
 
 Antes de publicar, probar la entrega y los códigos en un proyecto de autenticación aislado. Revisar las plantillas de alta y acceso con código numérico, los límites por origen y correo, el vencimiento y la renovación de sesión y la recuperación entre dispositivos. No cambiar las plantillas compartidas de producción sin validar el resto del portal. La vista previa utiliza un simulador local para los códigos. Quedan pendientes la integración de la consulta posterior al pago y la validación de la transferencia de la agencia en Stripe.
+
+La [fase 6](portal-consultas.es.md) añade el acceso a la consulta desde el pedido pagado de la tienda.

@@ -18,6 +18,7 @@ import type { Store } from "@/lib/partners/store";
 import { formatCurrency as usd } from "@/lib/products/catalog";
 import { carrierLabel, carrierTrackingUrl } from "@/lib/orders/tracking";
 import { accountLogout } from "./account-actions";
+import { Visit, RefreshStatus } from "./consultation";
 import { Login } from "./account-login";
 import { storePath } from "./store-path";
 import css from "./account.module.css";
@@ -30,6 +31,12 @@ function progress(row: Row, t: Translate) {
   if (row.paymentStatus === "FAILED") return t("Payment failed", "Pago fallido");
   if (row.paymentStatus !== "CAPTURED") return t("Awaiting payment", "Pago pendiente");
   if (row.shippedAt || row.orderPipelineStage === "SHIPPED") return t("Shipped", "Enviado");
+  if (row.visit === "READY") return t("Your visit is ready", "Tu consulta está lista");
+  if (row.visit === "MISSED") return t("Visit missed", "Consulta pendiente");
+  if (row.visit === "REVIEW") return t("Checking invitation", "Verificando invitación");
+  if (row.visit === "REFUND_REQUIRED") return t("Refund pending", "Reembolso pendiente");
+  if (row.visit === "APPROVED" && row.orderPipelineStage === "APPROVAL")
+    return t("Review complete", "Revisión completada");
   if (row.orderPipelineStage === "DEFERRED") return t("On hold", "En pausa");
   if (row.orderStatus === "COMPLETED") return t("Completed", "Completado");
   if (["APPROVAL", "PRESCRIPTION_CONFIRMED", "FULFILLMENT"].includes(row.orderPipelineStage))
@@ -120,7 +127,7 @@ export function Account({
                 "&account=1&page=" +
                 page +
                 (bag ? "&bag=1" : "") +
-                (detail ? "&order=" + detail.id : "")
+                (orderId ? "&order=" + encodeURIComponent(orderId) : "")
               }
               aria-label={t("Switch to Spanish", "Cambiar a inglés")}
             >
@@ -145,7 +152,7 @@ export function Account({
         {!account ? (
           <div className={css.login}>
             <div>
-              <Login bag={bag} code={s.code} lang={lang} />
+              <Login orderId={orderId} bag={bag} code={s.code} lang={lang} />
               {help}
             </div>
             <img alt="" src="/rx/wellness/telehealth-home-v1.webp" />
@@ -173,7 +180,9 @@ export function Account({
                         {date(detail.shippedAt)}
                       </p>
                     )}
-                    {tracking ? (
+                    {detail.visit && !tracking ? (
+                      <Visit code={s.code} lang={lang} id={detail.id} state={detail.visit} />
+                    ) : tracking ? (
                       <>
                         <div className={css.tracking}>
                           <small>
@@ -271,6 +280,7 @@ export function Account({
                 </p>
               )}
             </div>
+            {account.orders.some((row) => row.visit && row.visit !== "REFUND_REQUIRED") && <RefreshStatus />}
             {account.orders.length ? (
               <>
                 <div className={css.orders}>

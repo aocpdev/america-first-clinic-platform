@@ -1,4 +1,5 @@
-import { guestHash } from "./store-account";
+import { consultationMode, managedVisit } from "@/lib/qualiphy/store-mode";
+import { accountsEnabled, guestHash } from "./store-account";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -43,6 +44,7 @@ export async function storeReady(tx: Prisma.TransactionClient, companyId: string
     process.env.VERCEL_ENV === "production"
   )
     return false;
+  if (process.env.PORTAL_STORE_QUALIPHY && (!accountsEnabled() || !consultationMode())) return false;
   const config = stripeRuntimeConfig("test");
   if (!config.secretKey?.startsWith("sk_test_") || !config.webhookSecret?.startsWith("whsec_")) return false;
   const provider = await tx.paymentProvider.findUnique({
@@ -167,6 +169,7 @@ export async function reserveStoreOrder(input: unknown, identity: Identity, proo
           })
         ).id;
       }
+      const mode = consultationMode();
       const result = await writeSale(tx, {
         ...owner,
         customerId,
@@ -189,6 +192,7 @@ export async function reserveStoreOrder(input: unknown, identity: Identity, proo
         persistedShippingAddressId: null,
         store: {
           fingerprint,
+          ...(mode ? { consultation: true } : {}),
           ...(!identity && proof ? { guestHash: guestHash(proof, d.email) } : {}),
           code: d.code,
           sellerUserId: owner.actorUserId,
@@ -197,6 +201,7 @@ export async function reserveStoreOrder(input: unknown, identity: Identity, proo
           termsVersion: "portal-store-v1",
         },
       });
+      if (mode) await tx.storeConsultation.create({ data: { orderId: result.order.id, mode, examId: 5359 } });
       return { order: result.order, email: d.email, code: d.code };
     },
     { isolationLevel: "Serializable" },
@@ -206,6 +211,7 @@ export async function reserveStoreOrder(input: unknown, identity: Identity, proo
 // Only the new public checkout uses this path. Never return a receipt URL in lieu of Stripe.
 export async function startStoreCheckout(input: unknown, identity: Identity, proof?: string) {
   const data = checkout.parse(input);
+  const lang = z.object({ lang: z.enum(["en", "es"]).optional() }).parse(input).lang;
   const { order, email, code } = await reserveStoreOrder(data, identity, proof);
   const base = portalBaseUrl();
   const referrer =
@@ -214,8 +220,8 @@ export async function startStoreCheckout(input: unknown, identity: Identity, pro
     orderId: order.id,
     companyId: order.companyId,
     customerId: order.customerId,
-    successUrl: referrer + "?paid={CHECKOUT_SESSION_ID}",
-    cancelUrl: referrer + "?cancelled=1",
+    successUrl: referrer + "?paid={CHECKOUT_SESSION_ID}" + (lang ? "&lang=" + lang : ""),
+    cancelUrl: referrer + "?cancelled=1" + (lang ? "&lang=" + lang : ""),
     lineItems: [
       { name: "Online order", quantity: 1, unitAmount: { amount: order.totalCents, currency: "USD" } },
     ],
@@ -259,6 +265,9 @@ export async function startStoreCheckout(input: unknown, identity: Identity, pro
 }
 
 export async function paymentConfirmed(code: string, session: string) {
+  return Boolean(await confirmedOrder(code, session));
+}
+export async function confirmedOrder(code: string, session: string) {
   if (!/^cs_test_[a-zA-Z0-9_]{12,200}$/.test(session)) return false;
   const ref = await resolveStore(prisma, code);
   if (!ref) return false;
@@ -275,7 +284,7 @@ export async function paymentConfirmed(code: string, session: string) {
         referralMetadata: { path: ["store", "code"], equals: code },
       },
     },
-    select: { id: true },
+    select: { orderId: true, order: { select: { referralSource: true, referralMetadata: true } } },
   });
-  return Boolean(row);
+  return row ? { id: row.orderId, managed: managedVisit(row.order) } : null;
 }

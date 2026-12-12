@@ -1,3 +1,4 @@
+import { prepareVisit } from "@/lib/qualiphy/store-consultation";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/db/prisma";
@@ -91,6 +92,7 @@ export async function POST(request: Request) {
         const effects = [deliverPortalPayment(work)];
         if (work.paid) {
           effects.push(reconcilePortalFee(work.orderId, event.livemode));
+          if(work.store && !event.livemode)effects.push(prepareVisit(work.orderId));
           if (event.type === "payment_intent.succeeded" && !work.store) effects.push(saveStripePaymentMethod(event.data.object));
         }
         const results = await Promise.allSettled(effects);

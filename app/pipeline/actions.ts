@@ -1,5 +1,6 @@
 "use server";
 
+import { allowManualStage, managedVisit } from "@/lib/qualiphy/store-mode";
 import { assignedScope } from "@/lib/orders/access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -463,6 +464,7 @@ export async function updatePipelineOrderStage(formData: FormData) {
   if (!order) {
     redirect(`${returnPath}?stage=not_found`);
   }
+  if (!allowManualStage(order,requestedStage))redirect(`${returnPath}?stage=not_allowed`);
   if (order.paymentStatus === "REFUNDED" || order.orderStatus === "CANCELLED" ||
       (requestedStage === "DEFERRED" && (order.shippedAt || order.orderPipelineStage === "SHIPPED")) ||
       (requestedStage === "SHIPPED" && (order.paymentStatus !== "CAPTURED" || order.paymentTransactions.length ||
@@ -592,7 +594,7 @@ export async function updatePipelineOrderStage(formData: FormData) {
 
   await prisma.$transaction([
     prisma.order.update({
-      where: { id: order.id, ...(requestedStage === "SHIPPED" ? { paymentStatus: "CAPTURED", paymentTransactions: { none: { status: "REFUNDED" } } } : {}) },
+      where: { id: order.id, ...(managedVisit(order) && requestedStage!=="DEFERRED"?{updatedAt:order.updatedAt,paymentStatus:"CAPTURED",paymentTransactions:{none:{status:"REFUNDED"}}}:{}), ...(requestedStage === "SHIPPED" ? { paymentStatus: "CAPTURED", paymentTransactions: { none: { status: "REFUNDED" } } } : {}) },
       data: {
         orderPipelineStage: requestedStage,
         orderPipelineUpdatedAt: now,

@@ -1,3 +1,4 @@
+import { managedVisit } from "@/lib/qualiphy/store-mode";
 import type { Prisma } from "@prisma/client";
 import type Stripe from "stripe";
 import { z } from "zod";
@@ -106,7 +107,7 @@ export async function recordPortalPayment(event: Stripe.Event) {
         ...orderRecipientUserIds(order).map(userId => ({ userId, title: "Payment received",
           body: `${customerName}'s order is paid and now pending clinical review.`, metadata })),
         ...admins.map(userId => ({ userId, title: "New sale ready for Exam",
-          body: `${customerName} paid ${moneyFromCents(order.totalCents)}. Start the Exam workflow.`, metadata }))
+          body: managedVisit(order) ? "Payment captured. The store manages the consultation invitation." : `${customerName} paid ${moneyFromCents(order.totalCents)}. Start the Exam workflow.`, metadata }))
       ]);
     }
     const events = failed ? ["payment.failed"] : ["payment.succeeded", "receipt.ready"];
@@ -177,6 +178,13 @@ export async function recordPortalRefund(input: {
         ...(!order.shippedAt && order.orderPipelineStage !== "SHIPPED" ? { orderPipelineStage: "DEFERRED", orderPipelineUpdatedAt: new Date() } : {})
       } : {})
     } });
+    if(managedVisit(order)){
+      const stopped=await tx.storeConsultation.updateMany({where:{orderId,state:{not:"STOPPED"}},data:{state:"STOPPED",meetingUrl:null}});
+      if(stopped.count && !order.shippedAt){
+        const ids=await companyAdminUserIds(tx,companyId);
+        await notifyUsers(tx,ids.map(userId=>({userId,title:"Urgent · Stop fulfillment",body:"Refund recorded. Contact Qualiphy and the pharmacy to confirm the stop.",metadata:{type:"refund_review",orderId}})));
+      }
+    }
     const review = !full || paid > 0 || order.commissionStatus === "PAID";
     await tx.activityLog.create({ data: { companyId, customerId: order.customerId, userId: actorId,
       action: review ? "REFUND_COMMISSION_REVIEW_REQUIRED" : "ORDER_REFUNDED",

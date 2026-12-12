@@ -1,3 +1,5 @@
+import {managedVisit} from "@/lib/qualiphy/store-mode";
+import { receiveVisit } from "@/lib/qualiphy/store-consultation";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { NextResponse } from "next/server";
@@ -105,6 +107,13 @@ function qualiphyNotificationCopy(event: number | null, stage: string | null, cu
 
 export async function POST(request: Request) {
   const payload = await request.json().catch(() => null);
+  const secret = new URL(request.url).searchParams.get("visit");
+  if(secret!==null){
+    try{
+      const status=await receiveVisit(secret,payload);
+      return NextResponse.json({ok:status===200},{status});
+    }catch{return NextResponse.json({ok:false},{status:503})}
+  }
   const body = record(payload);
 
   if (!body) {
@@ -139,6 +148,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, received: true, skipped: "order_not_found" });
   }
 
+  if(managedVisit(order))return NextResponse.json({error:"Unverified consultation"},{status:403});
   const event = numberValue(body.event);
   const now = new Date();
   const existingMetadata = metadataObject(order.referralMetadata);

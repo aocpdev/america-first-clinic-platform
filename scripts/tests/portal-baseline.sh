@@ -28,10 +28,11 @@ export DIRECT_URL="$DATABASE_URL" RX_TEST_DATABASE_URL="$DATABASE_URL" AFFILIATE
 export NEXT_TELEMETRY_DISABLED=1 CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1
 # Historical migration replay is a separate release check. Only bootstrap this fresh cluster.
 # Apply the exact additive migration to a fresh pre-catalog schema.
-sed -e '/^  catalogSettings PartnerSettings?/d' -e '/^  partnerProducts PartnerProduct/d' -e '/^  partnerTerms PartnerOrderTerms?/d' -e '/^\/\/ No row is the legacy portal/,$d' prisma/schema.prisma > "$base/schema.prisma"
+sed -e '/^  storeConsultation StoreConsultation?/d' -e '/^  catalogSettings PartnerSettings?/d' -e '/^  partnerProducts PartnerProduct/d' -e '/^  partnerTerms PartnerOrderTerms?/d' -e '/^\/\/ No row is the legacy portal/,$d' prisma/schema.prisma > "$base/schema.prisma"
 node_modules/.bin/prisma db push --schema "$base/schema.prisma" --skip-generate
 psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f prisma/migrations/20261212121000_partner_catalog/migration.sql
 psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f prisma/migrations/20261212161000_portal_store_links/migration.sql
+psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f prisma/migrations/20261212165408_portal_store_consultations/migration.sql
 PGPASSWORD="$password" psql -X -q -U portal_fixture -h 127.0.0.1 -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f scripts/tests/rx-settlement-local.sql
 psql -X -q -U portal_fixture -h "$base" -p "$port" -d gvh_affiliate_test -v ON_ERROR_STOP=1 -f scripts/tests/rx-acquisition-prototype.sql
 export NODE_OPTIONS="--require=./scripts/tests/portal-offline.cjs"

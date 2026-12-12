@@ -62,6 +62,7 @@ export async function sendQualiphyExamInvite(input: QualiphyExamInviteInput): Pr
     throw new Error("Qualiphy API key is not configured.");
   }
 
+  if (test && input.examId !== 5359) throw new Error("Use the Qualiphy no-charge test exam.");
   const body = {
     api_key: apiKey,
     exams: [input.examId],
@@ -70,8 +71,8 @@ export async function sendQualiphyExamInvite(input: QualiphyExamInviteInput): Pr
     email: input.email,
     dob: input.dob,
     phone_number: input.phoneNumber,
-    state: input.state,
-    tele_state: input.teleState,
+    state: test ? "TE" : input.state,
+    tele_state: test ? "TE" : input.teleState,
     webhook_url: input.webhookUrl,
     additional_data: JSON.stringify(input.additionalData),
     ...(input.gender ? { gender: input.gender } : {}),
@@ -98,6 +99,7 @@ export async function sendQualiphyExamInvite(input: QualiphyExamInviteInput): Pr
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    ...(test?{signal:AbortSignal.timeout(10000), redirect:"error" as const}:{}),
     cache: "no-store"
   });
 

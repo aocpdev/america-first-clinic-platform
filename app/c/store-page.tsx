@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { publicStore } from "@/lib/partners/store";
-import { paymentConfirmed } from "@/lib/partners/store-checkout";
+import { consultationMode } from "@/lib/qualiphy/store-mode";
+import { confirmedOrder } from "@/lib/partners/store-checkout";
 import { Account } from "./account";
 import { accountsEnabled, readAccount, storeContact } from "@/lib/partners/store-account";
 import { createStoreAuth } from "@/lib/supabase/server";
@@ -34,13 +35,24 @@ export async function StorePage({
     return <Account bag={bag} store={store} account={account} page={page} orderId={orderId} />;
   }
   const profile = user && (await storeContact(code, user));
-  const result =
-    typeof query.paid === "string"
-      ? (await paymentConfirmed(code, query.paid))
-        ? "paid"
-        : "pending"
+  const payment = typeof query.paid === "string" ? await confirmedOrder(code, query.paid) : null;
+  const result = payment
+    ? "paid"
+    : typeof query.paid === "string"
+      ? "pending"
       : query.cancelled === "1"
         ? "cancelled"
         : null;
-  return <Shop key={code} store={store} result={result} accounts={enabled} bag={bag} profile={profile} />;
+  const visitOrder = payment && payment.managed && enabled && consultationMode() ? payment.id : null;
+  return (
+    <Shop
+      visitOrder={visitOrder}
+      key={code}
+      store={store}
+      result={result}
+      accounts={enabled}
+      bag={bag}
+      profile={profile}
+    />
+  );
 }

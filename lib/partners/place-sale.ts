@@ -11,6 +11,7 @@ type Sale = {
     sellerUserId: string;
     fingerprint: string;
     guestHash?: string;
+    consultation?: boolean;
     code: string;
     requestId: string;
     acceptedAt: string;

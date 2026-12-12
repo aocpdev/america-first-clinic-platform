@@ -1,3 +1,4 @@
+import { consultationMode } from "@/lib/qualiphy/store-mode";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -14,7 +15,7 @@ export const guestHash = (secret: string, email: string) =>
     .update(secret + "\n" + email.trim().toLowerCase())
     .digest("hex");
 
-async function customerFor(tx: Tx, owner: Owner, identity: Identity) {
+export async function customerFor(tx: Tx, owner: Owner, identity: Identity) {
   if (!identity?.email_confirmed_at || !identity.email) return null;
   const user = await tx.user.findUnique({
     where: { authUserId: identity.id },
@@ -202,11 +203,39 @@ export async function readAccount(code: string, identity: Identity, page = 1, or
               },
             })
           : null;
+      const mode = consultationMode();
+      const ids = detail ? [detail.id] : rows.map((row) => row.id);
+      const visits =
+        mode && ids.length
+          ? await tx.storeConsultation.findMany({
+              where: {
+                orderId: { in: ids },
+                mode,
+                order: {
+                  ...where,
+                  referralSource: "portal_store",
+                  paymentStatus: "CAPTURED",
+                  orderStatus: "PROCESSING",
+                  shippedAt: null,
+                  paymentTransactions: { none: { status: "REFUNDED" } },
+                },
+              },
+              select: { orderId: true, state: true, updatedAt: true },
+            })
+          : [];
+      const states = new Map(
+        visits.map((v) => [
+          v.orderId,
+          ["SENDING", "WAITING"].includes(v.state) && Date.now() - v.updatedAt.getTime() > 120000
+            ? "REVIEW"
+            : v.state,
+        ]),
+      );
       return {
         firstName: customer.firstName,
-        orders: rows.slice(0, size),
+        orders: rows.slice(0, size).map((row) => ({ ...row, visit: states.get(row.id) })),
         hasNext: rows.length > size,
-        detail,
+        detail: detail ? { ...detail, visit: states.get(detail.id) } : null,
       };
     },
     { isolationLevel: "RepeatableRead" },

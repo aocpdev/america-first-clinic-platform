@@ -20,6 +20,7 @@ import { formatCurrency as usd } from "@/lib/products/catalog";
 import { US_STATE_OPTIONS } from "@/lib/locations/us-states";
 import { reviewCart, checkoutCart } from "./actions";
 import { storePath } from "./store-path";
+import { PaidVisit, RefreshStatus } from "./consultation";
 import styles from "./shop.module.css";
 
 type Item = Store["items"][number];
@@ -42,12 +43,14 @@ export function Shop({
   store: s,
   result,
   accounts,
+  visitOrder,
   bag,
   profile,
 }: {
   bag: boolean;
   profile: { email: string; firstName: string; lastName: string } | null;
   accounts: boolean;
+  visitOrder: string | null;
   store: Store;
   result: "paid" | "pending" | "cancelled" | null;
 }) {
@@ -90,6 +93,7 @@ export function Shop({
       if (result === "paid") {
         sessionStorage.removeItem(cartKey + "-request");
         sessionStorage.removeItem(cartKey);
+        setItems({});
         return;
       }
       const old = JSON.parse(sessionStorage.getItem(cartKey) ?? "{}");
@@ -171,6 +175,7 @@ export function Shop({
       } catch {}
       const res = await checkoutCart({
         ...Object.fromEntries(form),
+        lang,
         ...data(),
         accepted: form.has("accepted"),
         requestId: key.current,
@@ -249,31 +254,36 @@ export function Shop({
         </div>
       </header>
       <div className={styles.wrap} id="home">
-        {result && (
-          <p className={styles.notice} role="status">
-            {result === "paid"
-              ? t(
-                  "Payment confirmed. Your order is awaiting clinical review.",
-                  "Pago confirmado. Tu orden está pendiente de revisión clínica.",
-                )
-              : result === "cancelled"
+        {result === "pending" && <RefreshStatus pending />}
+        {visitOrder ? (
+          <PaidVisit href={accountUrl + "&order=" + visitOrder} signedIn={!!profile} lang={lang} />
+        ) : (
+          result && (
+            <p className={styles.notice} role="status">
+              {result === "paid"
                 ? t(
-                    "Checkout cancelled. Your bag is saved in this tab.",
-                    "Pago cancelado. Guardamos tu carrito en esta pestaña.",
+                    "Payment confirmed. Your order is awaiting clinical review.",
+                    "Pago confirmado. Tu orden está pendiente de revisión clínica.",
                   )
-                : t(
-                    "Checking payment. Refresh this page in a moment before trying again.",
-                    "Estamos verificando el pago. Actualiza en un momento antes de volver a intentar.",
-                  )}
-            {accounts && result === "paid" && (
-              <>
-                {" "}
-                <a href={accountUrl} className="underline">
-                  {myOrders}
-                </a>
-              </>
-            )}
-          </p>
+                : result === "cancelled"
+                  ? t(
+                      "Checkout cancelled. Your bag is saved in this tab.",
+                      "Pago cancelado. Guardamos tu carrito en esta pestaña.",
+                    )
+                  : t(
+                      "Checking payment. Refresh this page in a moment before trying again.",
+                      "Estamos verificando el pago. Actualiza en un momento antes de volver a intentar.",
+                    )}
+              {accounts && result === "paid" && (
+                <>
+                  {" "}
+                  <a href={accountUrl} className="underline">
+                    {myOrders}
+                  </a>
+                </>
+              )}
+            </p>
+          )
         )}
         <section className={styles.hero}>
           <div>

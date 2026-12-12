@@ -566,6 +566,7 @@ model Inventory {
 }
 
 model Order {
+  storeConsultation StoreConsultation?
   partnerTerms PartnerOrderTerms?
   id                         String               @id @default(uuid()) @db.Uuid
   companyId                  String               @db.Uuid
@@ -1378,4 +1379,21 @@ model PortalStoreLink {
   userId String @unique @db.Uuid
   companyId String @db.Uuid
   createdAt DateTime @default(now())
+}
+
+// Private, server-only. This phase accepts only the synthetic Qualiphy exam.
+model StoreConsultation {
+  orderId String @id @db.Uuid
+  order Order @relation(fields:[orderId], references:[id], onDelete:Restrict)
+  mode String
+  examId Int
+  state String @default("WAITING")
+  callbackDigest String? @unique
+  patientExamId String? @unique
+  meetingUrl String?
+  rxConfirmed Boolean @default(false)
+  tracking String?
+  carrier String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

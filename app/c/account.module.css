@@ -407,3 +407,57 @@
     }
   }
 }
+.visit img {
+  margin-top: 18px;
+  border-radius: 16px;
+  aspect-ratio: 2.12;
+  width: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+}
+.visit button {
+  font-size: 15px;
+}
+.confirmed {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 14px 12px;
+  padding: 22px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--accent-store) 8%, #fafcf9);
+  margin-top: 18px;
+  color: #15382c;
+}
+.confirmed strong {
+  font-size: 21px;
+  letter-spacing: -0.04em;
+  font-weight: 600;
+}
+.confirmed p {
+  margin-top: 4px;
+  font-size: 15px;
+}
+.confirmed a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  grid-column: 1/-1;
+  border-radius: 32px;
+  min-height: 50px;
+  background: color-mix(in srgb, var(--accent-store) 34%, #102a22);
+  color: white;
+  font-weight: 550;
+  padding: 12px 22px;
+}
+@media (min-width: 720px) {
+  .confirmed {
+    grid-template-columns: auto 1fr auto;
+    padding: 26px 32px;
+    gap: 20px;
+  }
+  .confirmed a {
+    grid-column: auto;
+  }
+}

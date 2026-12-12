@@ -1,3 +1,4 @@
+import { visitChecks } from "./portal-qualiphy";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { prisma as db } from "../../lib/db/prisma";
@@ -164,6 +165,8 @@ export async function storeChecks(userId: string, companyId: string, productId: 
       toJSON: async () => value,
     };
   };
+  process.env.PORTAL_STORE_ACCOUNTS = "true";
+  process.env.PORTAL_STORE_QUALIPHY = "demo";
   const proof = randomUUID().replaceAll("-", "").repeat(2);
   try {
     for (let i = 0; i < 2; i++)
@@ -184,6 +187,11 @@ export async function storeChecks(userId: string, companyId: string, productId: 
       /application_fee|transfer_data|example.test|customerName|customerEmail|Fixture/,
     );
     assert.equal(await paymentConfirmed(code, session), false);
+    assert.equal(
+      (await db.storeConsultation.findUniqueOrThrow({ where: { orderId: order.id } })).state,
+      "WAITING",
+    );
+    delete process.env.PORTAL_STORE_ACCOUNTS;
     assert.equal(await accountChallenge(code, data.email, proof), null);
     process.env.PORTAL_STORE_ACCOUNTS = "true";
     assert.equal(await accountChallenge(code, data.email, proof), null);
@@ -347,6 +355,7 @@ export async function storeChecks(userId: string, companyId: string, productId: 
     const second = await reserveStoreOrder(repeat, identity);
     assert.equal(second.order.consultantProfileId, agent.id);
     assert.equal(second.order.agencyFeeCents, 500);
+    await visitChecks(code, order.id, identity);
     for (let i = 0; i < 2; i++) {
       const res = await event("charge.refunded", {
         object: "charge",
@@ -370,6 +379,11 @@ export async function storeChecks(userId: string, companyId: string, productId: 
     );
     assert.equal(calls.filter((c) => c.path.endsWith("reversals")).length, 1);
     assert.equal((await readAccount(code, identity, 1, order.id))!.detail!.paymentStatus, "REFUNDED");
+    assert.equal(
+      (await db.storeConsultation.findUniqueOrThrow({ where: { orderId: order.id } })).state,
+      "STOPPED",
+    );
+    delete process.env.PORTAL_STORE_QUALIPHY;
     delete process.env.PORTAL_STORE_ACCOUNTS;
     assert.equal(await readAccount(code, identity), null);
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: order.id } })).agencyFeeStatus, "REVERSED");
