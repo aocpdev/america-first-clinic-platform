@@ -2,12 +2,12 @@ import { readCatalog } from "../products/catalog-reader";
 import { rxProductSelect } from "../products/rx-catalog";
 import { loadRxQuote } from "./rx-quote-service";
 import { readRxCart } from "./rx-cart-session";
-import { isRxClinicalService } from "../products/rx-telehealth";
+import { isRxClinicalService, rxPublishedWhere } from "../products/rx-telehealth";
 
 export async function loadRxCartView(companyId: string) {
   const cart = await readRxCart(companyId);
   return readCatalog(companyId, async (db, catalogCompanyId) => {
-    const products = cart.items.length ? await db.product.findMany({ where: { companyId: catalogCompanyId, id: { in: cart.items.map(item => item.productId) } }, select: { ...rxProductSelect, active: true } }) : [];
+    const products = cart.items.length ? await db.product.findMany({ where: { ...rxPublishedWhere(catalogCompanyId), id: { in: cart.items.map(item => item.productId) } }, select: { ...rxProductSelect, active: true } }) : [];
     const lines = cart.items.map(item => ({ ...item, product: products.find(product => product.id === item.productId) ?? null }));
     let quote: Awaited<ReturnType<typeof loadRxQuote>>["publicQuote"] | null = null;
     let warning: string | null = null;

@@ -8,7 +8,7 @@ import { StoreNavigation } from "./store-navigation";
 import { readCatalog } from "@/lib/products/catalog-reader";
 import { orderRxCategories } from "@/lib/products/rx-category-order";
 import { readRxCart } from "@/lib/orders/rx-cart-session";
-import { rxShopCategoryWhere } from "@/lib/products/rx-telehealth";
+import { rxCategoryWithProducts } from "@/lib/products/rx-telehealth";
 import "./rx-store.css";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export default async function RxLayout({ children }: { children: React.ReactNode
   const base = await rxBasePath();
   const cart = await readRxCart(company.id);
   const categories = await readCatalog(company.id, (db, companyId) => db.productCategory.findMany({
-    where: { companyId, ...rxShopCategoryWhere, products: { some: { companyId, active: true } } },
+    where: rxCategoryWithProducts(companyId),
     select: { id: true, name: true }, orderBy: { name: "asc" }
   }));
   const affiliate = process.env.RX_REFERRALS_ENABLED === "true"

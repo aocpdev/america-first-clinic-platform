@@ -19,7 +19,7 @@ async function main() {
   const category = await db.productCategory.upsert({ where: { companyId_slug: { companyId: company.id, slug: "wellness" } }, update: {},
     create: { companyId: company.id, name: "Wellness", slug: "wellness" } });
   const exists = await db.product.findFirst({ where: { companyId: company.id, slug: "local-program" } });
-  if (!exists) await db.product.create({ data: { companyId: company.id, categoryId: category.id,
+  if (!exists) await db.product.create({ data: { rxVisible: true, companyId: company.id, categoryId: category.id,
     title: "Example Wellness Program", slug: "local-program", sku: "LOCAL-FIXTURE", description: "Local UI test only.", priceCents: 19900 } });
   const buyer = await db.user.findUniqueOrThrow({ where: { email: "artist@example.test" } });
   const customer = await db.customer.upsert({ where: { userId: buyer.id }, update: {},

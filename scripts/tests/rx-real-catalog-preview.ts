@@ -19,7 +19,7 @@ async function main() {
   const products = await source.$transaction(async tx => {
     await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
     const company = await tx.company.findUniqueOrThrow({ where: { slug: companySlug }, select: { id: true } });
-    return tx.product.findMany({ where: { companyId: company.id, active: true },
+    return tx.product.findMany({ where: { companyId: company.id, active: true, rxVisible: true },
       select: { title: true, slug: true, description: true, priceCents: true, supportsRecurring: true,
         ...(affiliatePreview ? { internalCostCents: true, marginBps: true } : {}),
         category: { select: { name: true, slug: true } }, images: { select: { url: true, alt: true, sortOrder: true } } } });
@@ -34,7 +34,7 @@ async function main() {
         update: { name: item.category.name }, create: { companyId: company.id, ...item.category } });
       const data = { title: item.title, description: item.description, priceCents: item.priceCents,
         ...(affiliatePreview ? { internalCostCents: item.internalCostCents, marginBps: item.marginBps } : {}),
-        supportsRecurring: item.supportsRecurring, categoryId: category.id, active: true };
+        supportsRecurring: item.supportsRecurring, categoryId: category.id, active: true, rxVisible: true };
       const product = await tx.product.upsert({ where: { companyId_slug: { companyId: company.id, slug: item.slug } }, update: data,
         create: { ...data, companyId: company.id, slug: item.slug, sku: `RX-PREVIEW-${item.slug}` } });
       await tx.productImage.deleteMany({ where: { productId: product.id } });

@@ -52,7 +52,7 @@ export async function createRxStripeCheckout(
       where: { id: input.orderId, companyId: input.companyId, customerId: input.customerId },
       include: {
         customer: true,
-        items: { orderBy: { id: "asc" }, include: { product: { select: { title: true } } } },
+        items: { orderBy: { id: "asc" }, include: { product: { select: { title: true, rxVisible: true, active: true } } } },
       },
     });
     if (
@@ -62,6 +62,9 @@ export async function createRxStripeCheckout(
       order.referralSource !== "rx_checkout_v1"
     )
       throw new Error("RX_PENDING_ORDER_REQUIRED");
+    // Pending orders can resume without building a new cart. Check before opening Stripe.
+    if (order.items.some(({ product }) => !product.active || !product.rxVisible))
+      throw new Error("PRODUCT_UNAVAILABLE");
     const snapshot = await tx.rxOrderCommission.findUnique({ where: { orderId: order.id } });
     if (
       !snapshot ||

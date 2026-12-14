@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { canPublishRx } from "@/lib/products/rx-publication";
+import { isRxClinicalService, rxShopCategoryWhere } from "@/lib/products/rx-telehealth";
 import { requireRole } from "@/lib/auth/current-user";
 import {
   calculateMarginBps,
@@ -26,12 +28,41 @@ const productSchema = z.object({
   supportsRecurring: z.boolean().default(false)
 });
 
-async function requireAdminCompany() {
+async function requireProductAdmin() {
   const user = await requireRole("COMPANY_ADMIN");
+  if (!user.isActive || user.status !== "ACTIVE") redirect("/login?error=access_denied");
   if (!user.companyId) {
     redirect("/admin/settings?error=missing_company");
   }
-  return user.companyId;
+  return { user, companyId: user.companyId };
+}
+
+async function requireAdminCompany() {
+  return (await requireProductAdmin()).companyId;
+}
+
+function refreshCatalog() {
+  revalidatePath("/admin/products");
+  revalidatePath("/admin/partner-catalog/preview");
+  revalidatePath("/partner/branding/preview");
+  revalidatePath("/affiliates/products");
+  revalidatePath("/rx", "layout");
+}
+
+export async function setRxVisibility(productId: string, visible: boolean) {
+  const { user, companyId } = await requireProductAdmin();
+  if (!canPublishRx(user)) redirect("/login?error=access_denied");
+  z.string().uuid().parse(productId);
+  z.boolean().parse(visible);
+  const result = await prisma.product.updateMany({
+    where: {
+      id: productId, companyId,
+      ...(visible ? { active: true, category: { companyId, ...rxShopCategoryWhere } } : {}),
+    },
+    data: { rxVisible: visible },
+  });
+  refreshCatalog();
+  return { saved: result.count === 1 };
 }
 
 async function upsertCategory(companyId: string, categoryName: string) {
@@ -55,7 +86,9 @@ async function upsertCategory(companyId: string, categoryName: string) {
 }
 
 export async function createProduct(formData: FormData) {
-  const companyId = await requireAdminCompany();
+  const { user, companyId } = await requireProductAdmin();
+  const publish = formData.get("rxVisible") === "on";
+  if (publish && !canPublishRx(user)) redirect("/login?error=access_denied");
   const parsed = productSchema.parse({
     title: formData.get("title"),
     description: formData.get("description"),
@@ -83,6 +116,7 @@ export async function createProduct(formData: FormData) {
       marginBps: calculateMarginBps(priceCents, internalCostCents),
       sku: parsed.sku.trim().toUpperCase(),
       active: parsed.active,
+      rxVisible: publish && parsed.active && !isRxClinicalService(category.name),
       supportsSubscription: parsed.supportsSubscription,
       supportsRecurring: parsed.supportsRecurring,
       metadata: productMetadataFromForm(formData),
@@ -95,7 +129,7 @@ export async function createProduct(formData: FormData) {
     }
   });
 
-  revalidatePath("/admin/products");
+  refreshCatalog();
   revalidatePath("/partner/products");
   revalidatePath("/shop");
 }
@@ -151,6 +185,7 @@ export async function updateProduct(formData: FormData) {
       supportsSubscription: parsed.supportsSubscription,
       supportsRecurring: parsed.supportsRecurring,
       metadata: nextMetadata,
+      ...(!parsed.active || isRxClinicalService(category.name) ? { rxVisible: false } : {}),
       inventory: {
         upsert: {
           create: {
@@ -166,7 +201,7 @@ export async function updateProduct(formData: FormData) {
     }
   });
 
-  revalidatePath("/admin/products");
+  refreshCatalog();
   revalidatePath("/partner/products");
   revalidatePath("/shop");
 }
@@ -187,7 +222,7 @@ export async function deleteProduct(formData: FormData) {
         id: productId,
         companyId
       },
-      data: { active: false }
+      data: { active: false, rxVisible: false }
     });
   } else {
     await prisma.product.delete({
@@ -198,7 +233,7 @@ export async function deleteProduct(formData: FormData) {
     });
   }
 
-  revalidatePath("/admin/products");
+  refreshCatalog();
   revalidatePath("/partner/products");
   revalidatePath("/shop");
 }
@@ -268,7 +303,7 @@ export async function uploadProductImage(formData: FormData) {
     }
   });
 
-  revalidatePath("/admin/products");
+  refreshCatalog();
   revalidatePath("/partner/products");
   revalidatePath("/consultant/products");
   revalidatePath("/shop");
@@ -297,7 +332,7 @@ export async function deleteProductImage(formData: FormData) {
 
   await prisma.productImage.delete({ where: { id: image.id } });
 
-  revalidatePath("/admin/products");
+  refreshCatalog();
   revalidatePath("/partner/products");
   revalidatePath("/consultant/products");
   revalidatePath("/shop");

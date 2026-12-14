@@ -33,7 +33,7 @@ test("authenticated cart → pending order → fake Stripe → original affiliat
       firstName: "Local", lastName: "Fixture", phone: "+13055550100", dateOfBirth: new Date("1990-01-01"), birthSex: "PREFER_NOT_TO_SAY", tags: [] } });
     const identity = { companyId: company.id, customerId: customer.id, userId: account.id };
     const category = await db.productCategory.create({ data: { companyId: company.id, name: "Weight Loss", slug: "weight-loss" } });
-    const product = await db.product.create({ data: { companyId: company.id, categoryId: category.id, title: "Local product", slug: "local", sku: "local", description: "Fixture", priceCents: 22900, internalCostCents: 11800 } });
+    const product = await db.product.create({ data: { rxVisible: true, companyId: company.id, categoryId: category.id, title: "Local product", slug: "local", sku: "local", description: "Fixture", priceCents: 22900, internalCostCents: 11800 } });
     await db.paymentProvider.create({ data: { companyId: company.id, code: "stripe", label: "Fake gateway", active: true, isDefault: true, mode: "live" } });
     const agency = await db.agencyFeeSetting.create({ data: { companyId: company.id, feeBps: 1000, isEnabled: true, stripeConnectedAccountId: "acct_fixture_only" } });
     const affiliate = await db.affiliateProfile.create({ data: { companyId: company.id, email: "original@example.test", displayName: "Original affiliate", referralCode: `AF-${suffix}`, status: "APPROVED", commissionBps: 2500 } });

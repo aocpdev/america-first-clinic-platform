@@ -1,3 +1,4 @@
+import { rxShopProductWhere } from "@/lib/products/rx-telehealth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireRxCompany } from "@/lib/products/rx-catalog";
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
   const referral = input && await resolveRxReferral(prisma, company.id, input.code);
   if (!input || referral?.status !== "RESOLVED") return new NextResponse("This referral link is unavailable. Please request an updated link.", { status: 404, headers: noCache });
   if (input.product) {
-    const product = await readCatalog(company.id, (db, companyId) => db.product.findFirst({ where: { companyId, slug: input.product!, active: true }, select: { id: true } }));
+    const product = await readCatalog(company.id, (db, companyId) => db.product.findFirst({ where: { ...rxShopProductWhere(companyId), slug: input.product! }, select: { id: true } }));
     if (!product) return new NextResponse("This product is no longer available.", { status: 404, headers: noCache });
   }
   // Fixed trusted origins: no redirect destination or company comes from user input.

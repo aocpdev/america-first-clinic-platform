@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { US_STATE_OPTIONS } from "@/lib/locations/us-states";
 import { GVH_LOGO_SRC } from "@/lib/brand";
 import { publicStore, storesEnabled, type Store } from "@/lib/partners/store";
-import { rxShopProductWhere, rxShopCategoryWhere } from "@/lib/products/rx-telehealth";
+import { rxShopProductWhere } from "@/lib/products/rx-telehealth";
 import { Shop } from "@/components/partner-preview/shop";
 import { StoreLink } from "@/components/commissions/store-link";
 export const metadata = { title: "Shop evaluation", robots: { index: false, follow: false } };
@@ -38,10 +38,7 @@ export default async function Page({
     store = selected;
   } else {
     const products = await prisma.product.findMany({
-      where: {
-        ...rxShopProductWhere(companyId),
-        category: { companyId, ...rxShopCategoryWhere },
-      },
+      where: rxShopProductWhere(companyId),
       select: rxProductSelect,
       orderBy: [{ title: "asc" }, { id: "asc" }],
     });

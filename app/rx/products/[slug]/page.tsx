@@ -11,11 +11,14 @@ import { shopReferralLanding } from "@/lib/referrals/rx-browsing-referral";
 import { ArrowUpRight } from "lucide-react";
 import { CareJourney, ProductQuestions } from "../../care-journey";
 import { isWeightLossCategory } from "@/lib/products/rx-weight-loss";
-import { isRxClinicalService } from "@/lib/products/rx-telehealth";
+import { isRxClinicalService, rxPublishedWhere, RX_CLINICAL_CATEGORY } from "@/lib/products/rx-telehealth";
 
 const getProduct = cache(async (slug: string) => {
   const company = await requireRxCompany();
-  return readCatalog(company.id, (db, companyId) => db.product.findFirst({ where: { companyId, slug, active: true }, select: rxProductSelect }));
+  return readCatalog(company.id, (db, companyId) => db.product.findFirst({ where: {
+    companyId, slug, active: true, category: { companyId },
+    OR: [rxPublishedWhere(companyId), { category: { name: RX_CLINICAL_CATEGORY } }]
+  }, select: rxProductSelect }));
 });
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {

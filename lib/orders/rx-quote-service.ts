@@ -1,3 +1,4 @@
+import { rxShopProductWhere } from "../products/rx-telehealth";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { normalizeDiscountCode } from "../discounts/calculations";
@@ -12,7 +13,7 @@ export async function loadRxQuote(db: Pick<PrismaClient, "product" | "discount">
   const code = normalizeDiscountCode(intent.couponCode);
   const [products, discount] = await Promise.all([
     db.product.findMany({
-      where: { companyId, active: true, id: { in: intent.items.map(item => item.productId) } },
+      where: { ...rxShopProductWhere(companyId), id: { in: intent.items.map(item => item.productId) } },
       select: { id: true, companyId: true, active: true, title: true, priceCents: true,
         internalCostCents: true, category: { select: { name: true } } }
     }),

@@ -1,3 +1,4 @@
+import { rxShopProductWhere } from "@/lib/products/rx-telehealth";
 import { isWeightLossCategory } from "@/lib/products/rx-weight-loss";
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
@@ -148,10 +149,8 @@ export async function publicStore(code: string, expected?: {companyId:string;par
   const brand = await brandFor(prisma, settings.partnerProfileId);
   const products = await prisma.product.findMany({
     where: {
-      companyId: settings.companyId,
-      active: true,
+      ...rxShopProductWhere(settings.companyId),
       id: { in: settings.products.filter((p) => p.active).map((p) => p.productId) },
-      category: { companyId: settings.companyId },
     },
     select: {
       id: true,

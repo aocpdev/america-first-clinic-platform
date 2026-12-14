@@ -1,15 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import type { ReactNode, TextareaHTMLAttributes } from "react";
 import { Boxes, Check, ImageIcon, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import {
   createProduct,
+  setRxVisibility,
   deleteProduct,
   deleteProductImage,
   updateProduct,
   uploadProductImage
 } from "@/app/admin/products/actions";
+import { isRxClinicalService } from "@/lib/products/rx-telehealth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -38,6 +40,7 @@ type ProductView = {
   internalCostCents: number;
   marginBps: number;
   active: boolean;
+  rxVisible?: boolean;
   supportsSubscription: boolean;
   supportsRecurring: boolean;
   inventory: {
@@ -58,6 +61,7 @@ type ProductView = {
 
 type ProductCatalogClientProps = {
   products: ProductView[];
+  showRx: boolean;
   categories: string[];
   activeProducts: number;
   totalRevenueCents: number;
@@ -118,7 +122,52 @@ function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   );
 }
 
-function ProductFormFields({ product, categories }: { product?: ProductView; categories: string[] }) {
+function RxVisibility({ product }: { product: ProductView }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState(false);
+  const clinical = isRxClinicalService(product.categoryName);
+  const available = product.active && !clinical;
+  const visible = available && !!product.rxVisible;
+  const status = clinical ? "Telehealth only" : !product.active ? "Inactive" : visible ? "Published" : "Hidden";
+
+  return (
+    <div className="mt-3 border-t border-slate-100 pt-2">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={visible}
+        aria-label={`Show ${product.title} on RX shop`}
+        disabled={!available || pending}
+        onClick={() => {
+          setError(false);
+          start(async () => {
+            try {
+              const result = await setRxVisibility(product.id, !visible);
+              setError(!result.saved);
+            } catch {
+              setError(true);
+            }
+          });
+        }}
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg text-sm focus-visible:outline-2 focus-visible:outline-clinic-blue disabled:cursor-not-allowed"
+      >
+        <span className="font-semibold text-clinic-ink">RX shop</span>
+        <span className="flex items-center gap-2 text-xs font-medium text-slate-600" aria-live="polite">
+          {pending ? "Saving…" : status}
+          <span aria-hidden="true" className={`flex h-6 w-10 shrink-0 items-center rounded-full p-1 transition-colors ${visible ? "bg-clinic-navy" : "bg-slate-300"}`}>
+            <span className={`h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${visible ? "translate-x-4" : ""}`} />
+          </span>
+        </span>
+      </button>
+      {error && <p role="alert" className="text-xs text-clinic-red">Could not update RX. Refresh and try again.</p>}
+    </div>
+  );
+}
+
+function ProductFormFields({ product, categories, showRx }: { product?: ProductView; categories: string[]; showRx: boolean }) {
+  const [active, setActive] = useState(product?.active ?? true);
+  const [category, setCategory] = useState(product?.categoryName ?? "");
+  const clinical = isRxClinicalService(category.trim());
   return (
     <>
       {product && <input type="hidden" name="productId" value={product.id} />}
@@ -136,7 +185,7 @@ function ProductFormFields({ product, categories }: { product?: ProductView; cat
         </div>
         <div className="lg:col-span-3">
           <FieldLabel>Category</FieldLabel>
-          <Input name="categoryName" defaultValue={product?.categoryName} placeholder="Category" list="product-categories" required className="mt-2" />
+          <Input name="categoryName" value={category} onChange={event => setCategory(event.target.value)} placeholder="Category" list="product-categories" required className="mt-2" />
         </div>
         <div className="lg:col-span-1">
           <FieldLabel>Price</FieldLabel>
@@ -157,7 +206,7 @@ function ProductFormFields({ product, categories }: { product?: ProductView; cat
 
       <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <label className="flex items-center gap-3 rounded-lg border border-border bg-clinic-mist px-4 py-3 text-sm font-semibold text-clinic-ink">
-          <input name="active" type="checkbox" defaultChecked={product?.active ?? true} className="h-4 w-4" />
+          <input name="active" type="checkbox" checked={active} onChange={event => setActive(event.target.checked)} className="h-4 w-4" />
           Active in catalog
         </label>
         <label className="flex items-center gap-3 rounded-lg border border-border bg-clinic-mist px-4 py-3 text-sm font-semibold text-clinic-ink">
@@ -174,6 +223,16 @@ function ProductFormFields({ product, categories }: { product?: ProductView; cat
         </label>
       </div>
 
+      {showRx && !product && (
+        <label className="mt-4 flex items-center gap-3 rounded-xl border border-border px-4 py-3">
+          <input type="checkbox" name="rxVisible" disabled={!active || clinical} className="h-4 w-4 accent-clinic-navy" />
+          <span className="text-sm font-semibold text-clinic-ink">Publish on RX shop
+            <span className="mt-1 block text-xs font-normal text-slate-600">
+              {clinical ? "Clinical services are separate from the shop." : !active ? "Activate this product first." : "Leave unchecked to keep this product available only for internal sales."}
+            </span>
+          </span>
+        </label>
+      )}
       <div className="mt-6 rounded-xl border border-border bg-white p-4">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -213,6 +272,7 @@ function ProductFormFields({ product, categories }: { product?: ProductView; cat
 
 export function ProductCatalogClient({
   products,
+  showRx,
   categories,
   activeProducts,
   totalRevenueCents,
@@ -250,7 +310,7 @@ export function ProductCatalogClient({
           </div>
           <h2 className="mt-2 text-2xl font-semibold text-clinic-ink">Products</h2>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
-            Admins control product details, margins, images, sales guidance, and catalog availability.
+            {showRx ? "Use the RX shop switch to publish or hide a product on rx.govirtualhealth.com. Internal sales stay available for active products." : "Manage product details, pricing and availability."}
           </p>
         </div>
         <Button type="button" onClick={() => setAddingProduct(true)} className="w-full lg:w-auto">
@@ -288,6 +348,7 @@ export function ProductCatalogClient({
                       Edit
                     </Button>
                   </div>
+                  {showRx && <RxVisibility product={product} />}
                 </div>
               </Card>
             );
@@ -307,7 +368,7 @@ export function ProductCatalogClient({
 
       <ProductModal open={addingProduct} title="Add product" onClose={() => setAddingProduct(false)}>
         <form action={createProduct}>
-          <ProductFormFields categories={categories} />
+          <ProductFormFields categories={categories} showRx={showRx} />
           <div className="mt-6 flex justify-end gap-3 border-t border-border pt-5">
             <Button type="button" variant="outline" onClick={() => setAddingProduct(false)}>Cancel</Button>
             <SubmitButton pendingText="Adding...">
@@ -334,6 +395,7 @@ export function ProductCatalogClient({
                   )}
                 </div>
               </div>
+              {showRx && <RxVisibility product={editingProduct} />}
               <form action={uploadProductImage} className="rounded-xl border border-border bg-white p-4">
                 <input type="hidden" name="productId" value={editingProduct.id} />
                 <FieldLabel>Product image</FieldLabel>
@@ -383,7 +445,7 @@ export function ProductCatalogClient({
 
             <div>
               <form id={`edit-product-${editingProduct.id}`} action={updateProduct}>
-                <ProductFormFields product={editingProduct} categories={categories} />
+                <ProductFormFields key={editingProduct.id} product={editingProduct} categories={categories} showRx={showRx} />
               </form>
               <div className="mt-6 flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <form action={deleteProduct} onSubmit={(event) => {

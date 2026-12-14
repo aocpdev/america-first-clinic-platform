@@ -1,3 +1,4 @@
+import { rxCategoryWithProducts, rxShopProductWhere } from "@/lib/products/rx-telehealth";
 import { Card } from "@/components/ui/card";
 import { prisma } from "@/lib/db/prisma";
 import { requireAffiliateSession } from "@/lib/referrals/affiliate-session";
@@ -26,10 +27,9 @@ export default async function AffiliateProductsPage({ searchParams }: { searchPa
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const { categories, categoryId, total, pages, page, products } = await readCatalog(affiliate.companyId, async (db, companyId) => {
-  const categories = await db.productCategory.findMany({ where: { companyId,
-    products: { some: { active: true, companyId } } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const categories = await db.productCategory.findMany({ where: rxCategoryWithProducts(companyId), select: { id: true, name: true }, orderBy: { name: "asc" } });
   const categoryId = categories.find(category => category.id === params.category)?.id;
-  const where = { companyId, active: true, ...(categoryId ? { categoryId } : {}),
+  const where = { ...rxShopProductWhere(companyId), ...(categoryId ? { categoryId } : {}),
     ...(q ? { title: { contains: q, mode: "insensitive" as const } } : {}) };
   const total = await db.product.count({ where });
   const pages = Math.max(1, Math.ceil(total / 24));

@@ -1,6 +1,6 @@
 import { StoreCatalog } from "../store-catalog";
 import { AddToCart } from "../cart/add-to-cart";
-import { rxShopCategoryWhere, rxShopProductWhere } from "@/lib/products/rx-telehealth";
+import { rxCategoryWithProducts, rxPublishedWhere, rxShopProductWhere } from "@/lib/products/rx-telehealth";
 import type { Metadata } from "next";
 import { readCatalog } from "@/lib/products/catalog-reader";
 import { requireRxCompany, rxBasePath, rxProductSelect } from "@/lib/products/rx-catalog";
@@ -18,8 +18,8 @@ export default async function RxCatalog({ searchParams }: { searchParams: Promis
   if (landing) redirect(landing);
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const { categories, categoryId, total, pages, page, products } = await readCatalog(company.id, async (db, companyId) => {
-  const categories = orderRxCategories(await db.productCategory.findMany({ where: { companyId, ...rxShopCategoryWhere, products: { some: { companyId, active: true } } },
-      select: { id: true, name: true, _count: { select: { products: { where: { active: true, companyId } } } } }, orderBy: { name: "asc" } }));
+  const categories = orderRxCategories(await db.productCategory.findMany({ where: rxCategoryWithProducts(companyId),
+      select: { id: true, name: true, _count: { select: { products: { where: rxPublishedWhere(companyId) } } } }, orderBy: { name: "asc" } }));
   const categoryId = categories.find(category => category.id === params.category)?.id;
   const where = { ...rxShopProductWhere(companyId), ...(categoryId ? { categoryId } : {}),
     ...(q ? { title: { contains: q, mode: "insensitive" as const } } : {}) };

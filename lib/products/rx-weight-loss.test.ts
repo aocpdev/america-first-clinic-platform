@@ -4,7 +4,7 @@ import { weightLossCatalogWhere, isWeightLossCategory } from "./rx-weight-loss";
 import { rxDestination } from "./rx-routing";
 
 test("weight-loss collection uses explicit Admin categories, active products and matching tenant", () => {
-  assert.deepEqual(weightLossCatalogWhere("tenant-a"), { companyId: "tenant-a", active: true, category: { companyId: "tenant-a", name: { in: ["Weight Loss", "Weight Loss (GLP-1 & Metabolic)", "GLP's"] } } });
+  assert.deepEqual(weightLossCatalogWhere("tenant-a"), { companyId: "tenant-a", active: true, rxVisible: true, category: { companyId: "tenant-a", name: { in: ["Weight Loss", "Weight Loss (GLP-1 & Metabolic)", "GLP's"] } } });
   assert.equal(isWeightLossCategory("Weight Loss"), true);
   assert.equal(isWeightLossCategory("GLP's"), true);
   assert.equal(isWeightLossCategory("Weight Loss (GLP-1 & Metabolic)"), true);

@@ -9,7 +9,7 @@ test("clinical services are separate while actual product categories stay availa
   assert.deepEqual(rxShopCategoryWhere, { name: { not: "Clinical Services" } });
 });
 test("shop query keeps tenant and active restrictions and excludes clinical services", () => {
-  assert.deepEqual(rxShopProductWhere("company-a"), { companyId: "company-a", active: true, category: { name: { not: "Clinical Services" } } });
+  assert.deepEqual(rxShopProductWhere("company-a"), { companyId: "company-a", active: true, rxVisible: true, category: { companyId: "company-a", name: { not: "Clinical Services" } } });
   assert.equal(rxShopProductWhere("company-b").companyId, "company-b");
 });
 test("telehealth landing is isolated to RX and respects its kill switch", () => {

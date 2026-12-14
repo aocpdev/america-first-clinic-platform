@@ -6,7 +6,7 @@ import { orderRxCategories } from "@/lib/products/rx-category-order";
 import { legacyHomeCatalogDestination } from "@/lib/products/rx-catalog-navigation";
 import { weightLossCatalogWhere } from "@/lib/products/rx-weight-loss";
 import { shopReferralLanding } from "@/lib/referrals/rx-browsing-referral";
-import { rxShopCategoryWhere } from "@/lib/products/rx-telehealth";
+import { rxCategoryWithProducts, rxPublishedWhere } from "@/lib/products/rx-telehealth";
 
 export const metadata = { robots:{index:true,follow:true}, alternates:{canonical:"https://rx.govirtualhealth.com/"} };
 export default async function RxHome({ searchParams }: { searchParams: Promise<{ q?: string; category?: string; page?: string; ref?: string | string[] }> }) {
@@ -18,8 +18,8 @@ export default async function RxHome({ searchParams }: { searchParams: Promise<{
   if (catalogDestination) redirect(catalogDestination);
   const { categories, featured } = await readCatalog(company.id, async (db, companyId) => {
     const categories = orderRxCategories(await db.productCategory.findMany({
-      where: { companyId, ...rxShopCategoryWhere, products: { some: { companyId, active: true } } },
-      select: { id: true, name: true, _count: { select: { products: { where: { active: true, companyId } } } } },
+      where: rxCategoryWithProducts(companyId),
+      select: { id: true, name: true, _count: { select: { products: { where: rxPublishedWhere(companyId) } } } },
       orderBy: { name: "asc" }
     }));
     const featured = await db.product.findFirst({

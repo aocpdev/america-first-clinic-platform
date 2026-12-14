@@ -1,3 +1,4 @@
+import { rxShopProductWhere } from "@/lib/products/rx-telehealth";
 import { partnerEconomics } from "./money";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -45,7 +46,7 @@ export async function priceSale(
       );
   }
   const master = await tx.product.findMany({
-    where: { companyId, active: true, id: { in: items.data.map((p) => p.productId) } },
+    where: { ...(destination ? rxShopProductWhere(companyId) : { companyId, active: true }), id: { in: items.data.map((p) => p.productId) } },
     include: { category: true },
   });
   const products = menuProducts(settings, master);

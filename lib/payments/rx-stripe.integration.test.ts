@@ -26,7 +26,7 @@ test("live-mode RX adapter: simulated signed payment, concurrent replay, origina
     await db.paymentProvider.create({ data: { companyId: company.id, code: "stripe", label: "Local fake gateway", active: true, isDefault: true, mode: "live" } });
     const agency = await db.agencyFeeSetting.create({ data: { companyId: company.id, isEnabled: true, feeBps: 1000, stripeConnectedAccountId: "acct_local_fixture_only" } });
     const category = await db.productCategory.create({ data: { companyId: company.id, name: "Local", slug: "local" } });
-    const product = await db.product.create({ data: { companyId: company.id, categoryId: category.id, title: "Admin product", slug: "sample", sku: "sample", description: "Local test", priceCents: 22900, internalCostCents: 11800 } });
+    const product = await db.product.create({ data: { rxVisible: true, companyId: company.id, categoryId: category.id, title: "Admin product", slug: "sample", sku: "sample", description: "Local test", priceCents: 22900, internalCostCents: 11800 } });
     const customer = await db.customer.create({ data: { companyId: company.id, email: "customer@example.test", tags: [] } });
     const a = await db.affiliateProfile.create({ data: { companyId: company.id, displayName: "Original", email: "a@example.test", referralCode: `AF-A-${suffix}`, status: "APPROVED", commissionBps: 2500 } });
     const b = await db.affiliateProfile.create({ data: { companyId: company.id, displayName: "Other", email: "b@example.test", referralCode: `AF-B-${suffix}`, status: "APPROVED", commissionBps: 9000 } });
@@ -54,6 +54,9 @@ test("live-mode RX adapter: simulated signed payment, concurrent replay, origina
     await assert.rejects(createRxStripeCheckout(db, first, { ...deps, catalogPreview: true }), /DISABLED/);
     await assert.rejects(createRxStripeCheckout(db, first, { ...deps, configuration: () => ({ ...config, secretKey: "sk_test_wrong_environment" }) }), /CONFIGURATION_REQUIRED/);
     assert.equal(requests.size, 0);
+    await db.product.update({ where: { id: product.id }, data: { rxVisible: false } });
+    await assert.rejects(createRxStripeCheckout(db, first, deps), /PRODUCT_UNAVAILABLE/);
+    await db.product.update({ where: { id: product.id }, data: { rxVisible: true } });
     const sessions = await Promise.all([createRxStripeCheckout(db, first, deps), createRxStripeCheckout(db, first, deps)]);
     assert.equal(sessions[0].sessionId, sessions[1].sessionId); assert.equal(requests.size, 1);
     const sessionEvent = (paid: boolean) => signed({ id: "evt_session", type: "checkout.session.completed", livemode: true, data: { object: {

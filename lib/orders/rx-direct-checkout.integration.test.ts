@@ -34,7 +34,7 @@ test("direct paid purchases stay company-owned on repeats; no seller payouts, ag
       firstName: "Direct", lastName: "Fixture", phone: "+13055550100", dateOfBirth: new Date("1990-01-01"), birthSex: "PREFER_NOT_TO_SAY", tags: [] } });
     const identity = { companyId: company.id, customerId: customer.id, userId: user.id };
     const category = await db.productCategory.create({ data: { companyId: company.id, name: "Weight Loss", slug: "weight-loss" } });
-    const product = await db.product.create({ data: { companyId: company.id, categoryId: category.id, title: "Fixture", slug: "fixture", sku: "fixture", description: "Local only", priceCents: 22900, internalCostCents: 11800 } });
+    const product = await db.product.create({ data: { rxVisible: true, companyId: company.id, categoryId: category.id, title: "Fixture", slug: "fixture", sku: "fixture", description: "Local only", priceCents: 22900, internalCostCents: 11800 } });
     await db.paymentProvider.create({ data: { companyId: company.id, code: "stripe", label: "Fake gateway", active: true, isDefault: true, mode: "live" } });
     await db.agencyFeeSetting.create({ data: { companyId: company.id, feeBps: 1000, isEnabled: true, stripeConnectedAccountId: "acct_direct_fixture" } });
     const affiliate = await db.affiliateProfile.create({ data: { companyId: company.id, email: "affiliate@example.test", displayName: "Later affiliate", referralCode: `AF-${suffix}`, status: "APPROVED", commissionBps: 2500 } });
@@ -45,6 +45,10 @@ test("direct paid purchases stay company-owned on repeats; no seller payouts, ag
     await db.affiliateProfile.update({ where: { id: affiliate.id }, data: { status: "SUSPENDED" } });
     await assert.rejects(createRxCheckoutOrder(db, identity, payload(), affiliate.referralCode), /SELLER_REVIEW/);
     await db.affiliateProfile.update({ where: { id: affiliate.id }, data: { status: "APPROVED" } });
+    await db.product.update({ where: { id: product.id }, data: { rxVisible: false } });
+    await assert.rejects(createRxCheckoutOrder(db, identity, payload(), null), /PRODUCT_UNAVAILABLE/);
+    assert.equal(await db.order.count({ where: { companyId: company.id } }), 0);
+    await db.product.update({ where: { id: product.id }, data: { rxVisible: true } });
     const first = await createRxCheckoutOrder(db, identity, payload(), null);
     assert.equal(await db.rxCustomerOwner.count({ where: { customerId: customer.id } }), 0);
     assert.deepEqual(await createRxCheckoutOrder(db, identity, payload(), affiliate.referralCode), first);

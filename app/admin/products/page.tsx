@@ -1,3 +1,4 @@
+import { canPublishRx } from "@/lib/products/rx-publication";
 import { ProductCatalogClient } from "@/app/admin/products/product-catalog-client";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { Card } from "@/components/ui/card";
@@ -56,6 +57,7 @@ export default async function AdminProductsPage() {
   const totalRevenueCents = salesByProduct.reduce((sum, row) => sum + (row._sum.totalCents ?? 0), 0);
   const inactiveProducts = products.length - activeProducts;
 
+  const showRx = canPublishRx(user);
   const productViews = products.map((product) => {
     const sales = salesMap.get(product.id);
 
@@ -69,6 +71,7 @@ export default async function AdminProductsPage() {
       internalCostCents: product.internalCostCents,
       marginBps: product.marginBps,
       active: product.active,
+      rxVisible: showRx ? product.rxVisible : undefined,
       supportsSubscription: product.supportsSubscription,
       supportsRecurring: product.supportsRecurring,
       inventory: product.inventory
@@ -95,6 +98,7 @@ export default async function AdminProductsPage() {
     <SidebarShell nav={adminNav} eyebrow="Go Virtual Health" title="Products">
       <ProductCatalogClient
         products={productViews}
+        showRx={showRx}
         categories={categories.map((category) => category.name)}
         activeProducts={activeProducts}
         totalRevenueCents={totalRevenueCents}

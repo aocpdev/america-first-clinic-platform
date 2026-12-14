@@ -83,6 +83,7 @@ export async function startRxCheckout(_previous: CheckoutState, form: FormData):
       SMS_PHONE_REQUIRED:
         "Please update the phone number in your profile, or leave text updates unchecked to continue without SMS.",
       INVALID_SMS_CONSENT: "Please refresh this page and review the optional text updates choice.",
+      PRODUCT_UNAVAILABLE: "An item is no longer available. Return to your cart to remove it.",
       RX_PRICE_CHANGED: "The price has changed. Return to your cart to review the current total.",
       RX_CUSTOMER_DETAILS_REQUIRED:
         "Your customer profile needs to be completed before ordering. Please contact our team.",
